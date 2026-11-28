@@ -3,6 +3,8 @@ import 'package:epst_windows_app/pages/chat/ConversationList.dart';
 import 'package:epst_windows_app/pages/classes/classe.dart';
 import 'package:epst_windows_app/pages/cours/scorm_progression_eleves.dart';
 import 'package:epst_windows_app/pages/demande_documents/demande_documents.dart';
+import 'package:epst_windows_app/pages/finance/cle_admin_session.dart';
+import 'package:epst_windows_app/pages/finance/frais_etat_page.dart';
 import 'package:epst_windows_app/pages/document_officiel/arretes_ministeriel.dart';
 import 'package:epst_windows_app/pages/document_officiel/message_phonique.dart';
 import 'package:epst_windows_app/pages/document_officiel/notes_circulaires.dart';
@@ -175,6 +177,18 @@ class _Accueil extends State<Accueil> {
         ]),
       },
       {
+        "titre": "Finance",
+        "options": _options([
+          // Même niveau d'accès que « Admin » et « Taux » : seul le rôle 0
+          // (Administrateur) existe comme niveau le plus élevé dans l'appli.
+          if (_is([0]))
+            {
+              "nom": "Frais de l'État",
+              "icon": Icons.account_balance_wallet_outlined
+            },
+        ]),
+      },
+      {
         "titre": "Administration",
         "options": _options([
           if (_is([0]))
@@ -194,6 +208,13 @@ class _Accueil extends State<Accueil> {
     ];
     //
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    // Les clés d'administration Finance ne survivent pas à la déconnexion.
+    CleAdminSession.instance.toutOublier();
+    super.dispose();
   }
 
   void _ouvrir(String nom) {
@@ -282,6 +303,10 @@ class _Accueil extends State<Accueil> {
       case "Ecoles":
         if (!_is([0, 11, 12])) return;
         setState(() => aff = SmartKelasiSchoolsPage());
+        break;
+      case "Frais de l'État":
+        if (_role != 0) return;
+        setState(() => aff = const FraisEtatPage());
         break;
       case "Annonces":
         setState(() => aff = Annonces());
