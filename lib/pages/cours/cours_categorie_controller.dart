@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
-import 'package:epst_windows_app/utils/requette.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/utils/requette.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 
@@ -69,42 +69,74 @@ class CoursCategorieController extends GetxController with StateMixin<List> {
   }
 
 //
-  deleteCours(Map cours) async {
-    //Response rep = await requette.getE("coure/all");
-    http.Response rep = await http.delete(
-      Uri.parse(
-        "${Connexion.lien}cours?id=${cours['id']}",
-      ),
-      headers: {
-        "Accept": "*/*",
-        "Content-Type": "application/json; charset=utf-8"
-      },
-    );
+  Future<void> deleteCours(
+    Map cours, {
+    required String idClasse,
+    required String typeFormation,
+  }) async {
+    final idCours = cours['id'];
+    if (idCours == null) {
+      Get.snackbar(
+        "Échec",
+        "Impossible de supprimer ce cours : son identifiant est manquant.",
+        backgroundColor: Colors.red,
+      );
+      return;
+    }
 
-    if (rep.statusCode == 200 ||
+    http.Response rep;
+    try {
+      final uri = Uri.parse("${Connexion.lien}cours").replace(
+        queryParameters: {"id": idCours.toString()},
+      );
+      rep = await http.delete(
+        uri,
+        headers: {
+          "Accept": "*/*",
+          "Content-Type": "application/json; charset=utf-8"
+        },
+      );
+    } catch (e) {
+      Get.snackbar(
+        "Échec de la suppression",
+        "La requête n'a pas abouti : $e",
+        backgroundColor: Colors.red,
+      );
+      return;
+    }
+
+    final deleted = rep.statusCode == 200 ||
         rep.statusCode == 201 ||
-        rep.statusCode == 204) {
-      //listeDeClasse.value = jsonDecode(rep.body);
-      //print(listeDeClasse);
-      print("rep: ${rep.body}");
-      print("rep: ${rep.statusCode}");
+        rep.statusCode == 204;
+    if (deleted) {
       Get.snackbar(
         "Succès",
         "Le cours a été supprimé",
         backgroundColor: Colors.green,
       );
-      getAllClasse(cours['cls'], cours['propriete']);
-      //change(listeDeClasse, status: RxStatus.success());
     } else {
-      print("rep: ${rep.body}");
-      print("rep: ${rep.statusCode}");
+      final details = rep.body.trim();
       Get.snackbar(
-        "Succès",
-        "Le cours n'a été supprimé",
+        "Échec de la suppression",
+        details.isEmpty
+            ? "Le serveur a refusé la suppression (code ${rep.statusCode})."
+            : details,
         backgroundColor: Colors.red,
       );
-      getAllClasse(cours['cls'], cours['propriete']);
-      //change([], status: RxStatus.empty());
+    }
+
+    try {
+      // Utilise le contexte de l'écran : la réponse du cours ne contient pas
+      // nécessairement les champs utilisés ici pour filtrer la bibliothèque.
+      await getAllClasse(idClasse, typeFormation);
+    } catch (e) {
+      Get.snackbar(
+        "Actualisation impossible",
+        deleted
+            ? "Le cours est supprimé, mais la bibliothèque n'a pas pu être actualisée."
+            : "La bibliothèque n'a pas pu être actualisée après le refus du serveur.",
+        backgroundColor: Colors.red,
+      );
     }
   }
 }

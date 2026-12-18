@@ -1,4 +1,4 @@
-import 'package:epst_windows_app/pages/admin/liste_utilisateur.dart';
+import 'package:educ_app_admin/pages/admin/liste_utilisateur.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 

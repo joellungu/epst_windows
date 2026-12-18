@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:epst_windows_app/utils/connexion.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 

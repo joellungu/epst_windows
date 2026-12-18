@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:epst_windows_app/pages/secretariat/secretariat_controller.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
+import 'package:educ_app_admin/pages/secretariat/secretariat_controller.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as t;
@@ -349,7 +349,7 @@ class _UpdateOffice extends State<UpdateOffice> {
                             }
                           },
                           icon: const Icon(Icons.file_present),
-                          label: const Text("Joindre la photo de l'arretÃ©"),
+                          label: const Text("Joindre la photo de l'arrêté"),
                         ),
                       ),
                       Obx(() => arreteI.value != 0

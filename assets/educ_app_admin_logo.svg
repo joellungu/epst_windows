@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="book" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="#dbeafe"/>
+  <path d="M128 54 218 91 128 127 38 91 128 54Z" fill="#123a6f"/>
+  <path d="M64 105c24-7 44-3 64 11v74c-20-14-40-18-64-11v-74Zm128 0c-24-7-44-3-64 11v74c20-14 40-18 64-11v-74Z" fill="#fff"/>
+  <path d="M64 105c24-7 44-3 64 11v74c-20-14-40-18-64-11v-74Zm128 0c-24-7-44-3-64 11v74c20-14 40-18 64-11v-74Z" fill="none" stroke="url(#book)" stroke-linejoin="round" stroke-width="9"/>
+  <path d="M128 116v74" fill="none" stroke="#0f766e" stroke-linecap="round" stroke-width="8"/>
+  <path d="m207 96 1 39" fill="none" stroke="#2563eb" stroke-linecap="round" stroke-width="8"/>
+  <circle cx="208" cy="143" r="8" fill="#f59e0b"/>
+</svg>

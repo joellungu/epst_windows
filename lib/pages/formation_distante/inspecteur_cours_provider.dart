@@ -1,4 +1,4 @@
-import 'package:epst_windows_app/pages/formation_distante/inspecteur_cours.dart';
+import 'package:educ_app_admin/pages/formation_distante/inspecteur_cours.dart';
 import 'package:flutter/foundation.dart';
 import 'inspecteur_cours_service.dart';
 

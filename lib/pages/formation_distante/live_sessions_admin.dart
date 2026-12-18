@@ -1,6 +1,6 @@
-import 'package:epst_windows_app/pages/formation_distante/Classe.dart';
-import 'package:epst_windows_app/pages/formation_distante/ClasseService.dart';
-import 'package:epst_windows_app/pages/formation_distante/live_session_service.dart';
+import 'package:educ_app_admin/pages/formation_distante/Classe.dart';
+import 'package:educ_app_admin/pages/formation_distante/ClasseService.dart';
+import 'package:educ_app_admin/pages/formation_distante/live_session_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -453,7 +453,7 @@ class _LiveSessionsAdminScreenState extends State<LiveSessionsAdminScreen> {
                 child: const Icon(Icons.video_call, color: Color(0xFF1D4ED8)),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -627,7 +627,7 @@ class _LiveSessionsAdminScreenState extends State<LiveSessionsAdminScreen> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFE5EAF2)),
         ),
-        child: const Column(
+        child: Column(
           children: [
             Icon(Icons.touch_app_outlined, size: 42, color: Colors.grey),
             SizedBox(height: 10),

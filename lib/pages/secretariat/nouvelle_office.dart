@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:epst_windows_app/pages/secretariat/secretariat_controller.dart';
+import 'package:educ_app_admin/pages/secretariat/secretariat_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as t;
 import 'package:get/get.dart';
@@ -295,7 +295,7 @@ class _NouvelleOffice extends State<NouvelleOffice> {
                             }
                           },
                           icon: const Icon(Icons.file_present),
-                          label: const Text("Joindre la photo de l'arretÃ©"),
+                          label: const Text("Joindre la photo de l'arrêté"),
                         ),
                       ),
                       Obx(() => arreteI.value != 0

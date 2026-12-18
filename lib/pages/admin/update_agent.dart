@@ -1,7 +1,7 @@
-import 'package:epst_windows_app/main.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
-import 'package:epst_windows_app/utils/recherche_antenne.dart';
-import 'package:epst_windows_app/utils/roles.dart';
+import 'package:educ_app_admin/main.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/utils/recherche_antenne.dart';
+import 'package:educ_app_admin/utils/roles.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';

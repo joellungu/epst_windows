@@ -88,7 +88,11 @@ class _SmartKelasiSchoolsPageState extends State<SmartKelasiSchoolsPage> {
   }
 
   Future<List<Map<String, dynamic>>> _loadSchools() async {
-    final schools = await _api.getSchools();
+    final allSchools = await _api.getSchools();
+    final schools = allSchools.where((school) {
+      final name = _label(school, ['nomEcole', 'nom', 'name']).trim();
+      return name.isNotEmpty;
+    }).toList();
     _schools = schools;
     return schools;
   }
@@ -194,7 +198,7 @@ class _SmartKelasiSchoolsPageState extends State<SmartKelasiSchoolsPage> {
       MaterialPageRoute(
         builder: (_) => _DigeReportPage(
           forms: dashboard.forms,
-          schoolName: school == null ? "Ã‰cole" : _schoolName(school),
+          schoolName: school == null ? "École" : _schoolName(school),
         ),
       ),
     );
@@ -589,7 +593,7 @@ class _SmartKelasiSchoolsPageState extends State<SmartKelasiSchoolsPage> {
       if (!same(_subProvinceFilter, ['sousDevision', 'sousDivision'])) {
         return false;
       }
-      if (!same(_networkFilter, ['reseau', 'rÃ©seau'])) return false;
+      if (!same(_networkFilter, ['reseau', 'réseau'])) return false;
       if (query.isEmpty) return true;
 
       final haystack = [
@@ -598,7 +602,7 @@ class _SmartKelasiSchoolsPageState extends State<SmartKelasiSchoolsPage> {
         _label(school, ['province']),
         _label(school, ['provinceEducationnelle']),
         _label(school, ['sousDevision', 'sousDivision']),
-        _label(school, ['reseau', 'rÃ©seau']),
+        _label(school, ['reseau', 'réseau']),
         _label(school, ['ville']),
         _label(school, ['commune']),
       ].join(' ').toLowerCase();
@@ -622,6 +626,8 @@ class _SmartKelasiSchoolsPageState extends State<SmartKelasiSchoolsPage> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _SchoolLogoAvatar(school: school, size: 72),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -816,10 +822,10 @@ class _SmartKelasiSchoolsPageState extends State<SmartKelasiSchoolsPage> {
               onTap: _showBuildingsModal,
             ),
             _ActionItem(
-              label: "Conflits inter-Ã©coles",
+              label: "Conflits inter-écoles",
               icon: Icons.warning_amber_outlined,
               onTap: () => _showLargeModal(
-                title: "Conflits inter-Ã©coles",
+                title: "Conflits inter-écoles",
                 icon: Icons.warning_amber_outlined,
                 child: _ConflictsViewer(conflicts: dashboard.conflicts),
               ),
@@ -1706,7 +1712,7 @@ class _SchoolFilters extends StatelessWidget {
           _FilterDropdown(
             label: "Reseau d'ecoles",
             value: network,
-            values: _filterValues(schools, ['reseau', 'rÃ©seau']),
+            values: _filterValues(schools, ['reseau', 'réseau']),
             onChanged: onNetworkChanged,
           ),
           Align(
@@ -1915,7 +1921,7 @@ class _DigeReportPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text("SIGE / DIGE â€” $schoolName"),
+        title: Text("SIGE / DIGE — $schoolName"),
         centerTitle: false,
       ),
       body: _DigeFormsViewer(forms: forms),
@@ -1961,7 +1967,7 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
   Widget build(BuildContext context) {
     if (widget.forms.isEmpty) {
       return const Center(
-        child: Text("Aucun formulaire SIGE/DIGE trouvÃ© pour cette annÃ©e."),
+        child: Text("Aucun formulaire SIGE/DIGE trouvé pour cette année."),
       );
     }
     final form = _formForLevel(_selectedLevel);
@@ -1984,7 +1990,7 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
                   selectedColor: Colors.white,
                   fillColor: Colors.indigo,
                   children: const [
-                    _DigeLevelButton(label: "ST1", subtitle: "PrÃ©scolaire"),
+                    _DigeLevelButton(label: "ST1", subtitle: "Préscolaire"),
                     _DigeLevelButton(label: "ST2", subtitle: "Primaire"),
                     _DigeLevelButton(label: "ST3", subtitle: "Secondaire"),
                   ],
@@ -1998,9 +2004,9 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
                   children: [
                     _SmallBadge(
                       text: [
-                        'ST1 â€” PrÃ©scolaire',
-                        'ST2 â€” Primaire',
-                        'ST3 â€” Secondaire'
+                        'ST1 — Préscolaire',
+                        'ST2 — Primaire',
+                        'ST3 — Secondaire'
                       ][_selectedLevel],
                       color: Colors.indigo,
                     ),
@@ -2049,7 +2055,7 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
     final groups = Map<String, dynamic>.from(decoded).entries.toList();
     if (groups.isEmpty) {
       return const Center(
-        child: Text("Ce formulaire ne contient aucune donnÃ©e."),
+        child: Text("Ce formulaire ne contient aucune donnée."),
       );
     }
     final selected =
@@ -2344,7 +2350,7 @@ class _ConflictsViewer extends StatelessWidget {
           Icon(Icons.check_circle_outline, color: Colors.green.shade700),
           const SizedBox(width: 8),
           const Expanded(
-              child: Text("Aucun conflit dÃ©tectÃ© pour cette Ã©cole.")),
+              child: Text("Aucun conflit détecté pour cette école.")),
         ],
       );
     }
@@ -2355,7 +2361,7 @@ class _ConflictsViewer extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Text(
-            "${conflicts.length} Ã©lÃ¨ve(s) avec un conflit dÃ©tectÃ©.",
+            "${conflicts.length} élève(s) avec un conflit détecté.",
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
         ),
@@ -3412,7 +3418,7 @@ class _ScheduleGrid extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   course.isEmpty
-                                      ? "Cours non renseignÃ©"
+                                      ? "Cours non renseigné"
                                       : course,
                                   style: TextStyle(
                                     fontWeight: course.isEmpty
@@ -3468,7 +3474,7 @@ class _DynamicViewer extends StatelessWidget {
         children: list.take(50).map((item) {
           final map = item is Map ? Map<String, dynamic>.from(item) : null;
           return _PrettyRecordCard(
-            title: map == null ? "Ã‰lÃ©ment" : _recordTitle(map),
+            title: map == null ? "Élément" : _recordTitle(map),
             subtitle: map == null ? "" : _recordSubtitle(map),
             child: _DynamicViewer(value: item),
           );
@@ -3728,11 +3734,11 @@ class _MetricCard {
 enum _EntityType { classe, student, teacher, admin }
 
 const Map<String, String> _dashboardCategoryLabels = <String, String>{
-  'statistiquesEcole': 'statistiques de lâ€™Ã©cole',
-  'summary': 'rÃ©sumÃ© gÃ©nÃ©ral',
-  'studentsSummary': 'rÃ©sumÃ© des Ã©lÃ¨ves',
-  'teachersSummary': 'rÃ©sumÃ© des enseignants',
-  'adminSummary': 'rÃ©sumÃ© du personnel',
+  'statistiquesEcole': 'statistiques de l’école',
+  'summary': 'résumé général',
+  'studentsSummary': 'résumé des élèves',
+  'teachersSummary': 'résumé des enseignants',
+  'adminSummary': 'résumé du personnel',
   'classes': 'classes',
   'enseignants': 'enseignants',
   'personnelAdministratif': 'personnel administratif',
@@ -3740,23 +3746,23 @@ const Map<String, String> _dashboardCategoryLabels = <String, String>{
   'forms': 'formulaires SIGE/DIGE',
   'cours': 'cours',
   'classeenseignant': 'affectations des enseignants',
-  'diplomeenseignant': 'diplÃ´mes des enseignants',
+  'diplomeenseignant': 'diplômes des enseignants',
   'adressePersonnelAdmin': 'adresses du personnel',
-  'locaux': 'bÃ¢timents et locaux',
-  'studentsByClass': 'Ã©lÃ¨ves par classe',
-  'studentsBySex': 'Ã©lÃ¨ves par sexe',
+  'locaux': 'bâtiments et locaux',
+  'studentsByClass': 'élèves par classe',
+  'studentsBySex': 'élèves par sexe',
   'teachersBySex': 'enseignants par sexe',
   'adminByFunction': 'personnel par fonction',
   'topCourses': 'classement des cours',
-  'studentsAnalytics': 'statistiques des Ã©lÃ¨ves',
+  'studentsAnalytics': 'statistiques des élèves',
   'teachersAnalytics': 'statistiques des enseignants',
   'adminStaffAnalytics': 'statistiques du personnel',
-  'elevesEtConflits': 'Ã©lÃ¨ves et conflits inter-Ã©coles',
-  'informationsEleves': 'familles, santÃ©, prÃ©sences et notes',
+  'elevesEtConflits': 'élèves et conflits inter-écoles',
+  'informationsEleves': 'familles, santé, présences et notes',
 };
 
 String _dashboardLoadingLabel(Set<String> categories) {
-  if (categories.isEmpty) return "Finalisation du chargementâ€¦";
+  if (categories.isEmpty) return "Finalisation du chargement…";
   final names =
       categories.map((key) => _dashboardCategoryLabels[key] ?? key).toList()
         ..sort();
@@ -3764,8 +3770,8 @@ String _dashboardLoadingLabel(Set<String> categories) {
   final visible = names.take(visibleCount).join(', ');
   final remaining = names.length - visibleCount;
   return remaining > 0
-      ? "TÃ©lÃ©chargement : $visible et $remaining autre(s) catÃ©gorie(s)â€¦"
-      : "TÃ©lÃ©chargement : $visibleâ€¦";
+      ? "Téléchargement : $visible et $remaining autre(s) catégorie(s)…"
+      : "Téléchargement : $visible…";
 }
 
 class _DashboardWarnings extends StatelessWidget {
@@ -3816,9 +3822,9 @@ String _digeStatusLabel(String status) {
     case 'submitted':
       return 'Soumis';
     case 'validated':
-      return 'ValidÃ©';
+      return 'Validé';
     case 'rejected':
-      return 'RejetÃ©';
+      return 'Rejeté';
     default:
       return status.isEmpty ? 'Statut inconnu' : status;
   }
@@ -3992,7 +3998,7 @@ bool _isValidLatLon(double lat, double lon) {
 /// - GeoJSON '{"type":"Point","coordinates":[15.31,-4.32]}'
 /// L'ordre lat/lon ou lon/lat est detecte automatiquement :
 /// en RDC lat ~ [-13.5, 5.5] et lon ~ [11, 32].
-/// Quand la chaine contient des numeros parasites (adresse, nÂ° rue...),
+/// Quand la chaine contient des numeros parasites (adresse, n° rue...),
 /// on prend la meilleure paire (derniere paire RDC-valide en priorite).
 _LatLng? _parseSchoolCoordinates(String raw) {
   final text = raw.trim();
@@ -4151,6 +4157,63 @@ Future<void> _openExternalUrl(BuildContext context, String url) async {
 }
 
 /// Carte "Localisation" affichee sous l'identite de l'ecole + dans l'onglet Carte.
+class _SchoolLogoAvatar extends StatelessWidget {
+  const _SchoolLogoAvatar({required this.school, this.size = 72});
+
+  final Map<String, dynamic> school;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.blueGrey.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.blueGrey.shade100),
+      ),
+      child: Icon(
+        Icons.school_outlined,
+        size: size * 0.5,
+        color: Colors.blueGrey.shade300,
+      ),
+    );
+    final url = _SmartKelasiApi.schoolLogoUrl(_schoolKey(school));
+    if (url.isEmpty) return fallback;
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(size * 0.06),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.blueGrey.shade100),
+      ),
+      child: Image.network(
+        url,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => Icon(
+          Icons.school_outlined,
+          size: size * 0.5,
+          color: Colors.blueGrey.shade300,
+        ),
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return const Center(
+            child: SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _SchoolLocationCard extends StatelessWidget {
   const _SchoolLocationCard({required this.school, this.onExpand, this.expanded = false});
 
@@ -4512,7 +4575,7 @@ class _OsmMapPreviewState extends State<_OsmMapPreview> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       Text(
-                        'Puce : ${widget.coords.lat.toStringAsFixed(6)}, ${widget.coords.lon.toStringAsFixed(6)} â€¢ z$_zoom',
+                        'Puce : ${widget.coords.lat.toStringAsFixed(6)}, ${widget.coords.lon.toStringAsFixed(6)} • z$_zoom',
                         style: const TextStyle(
                             color: Colors.green, fontSize: 11,
                             fontWeight: FontWeight.w600),
@@ -4541,12 +4604,12 @@ class _OsmMapPreviewState extends State<_OsmMapPreview> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Â© OpenStreetMap contributeurs',
+                          '© OpenStreetMap contributeurs',
                           style: TextStyle(color: Colors.grey.shade700, fontSize: 11),
                         ),
                       ),
                       const Text(
-                        'Connexion requise â€¢ â†» pour recharger',
+                        'Connexion requise • ↻ pour recharger',
                         style: TextStyle(color: Colors.grey, fontSize: 11),
                       ),
                     ],
@@ -4640,7 +4703,7 @@ String _scheduleTimeRange(
     final duration = breaks[nominalStart] ?? lessonDuration;
     final end = current + duration;
     if (index == slot) {
-      return '${_formatClockMinutes(current)} â€“ ${_formatClockMinutes(end)}';
+      return '${_formatClockMinutes(current)} – ${_formatClockMinutes(end)}';
     }
     current = end;
   }
@@ -4743,19 +4806,30 @@ List<String> _classCandidates(Map<String, dynamic> classe) {
 }
 
 String _normalize(String value) {
-  return value
-      .toLowerCase()
-      .replaceAll('Ã ', 'a')
-      .replaceAll('Ã¢', 'a')
-      .replaceAll('Ã¨', 'e')
-      .replaceAll('Ã©', 'e')
-      .replaceAll('Ãª', 'e')
-      .replaceAll('Ã«', 'e')
-      .replaceAll('Ã¯', 'i')
-      .replaceAll('Ã®', 'i')
-      .replaceAll('Ã´', 'o')
-      .replaceAll('Ã¹', 'u')
-      .replaceAll('Ã»', 'u')
+  return value.toLowerCase()
+      // Accepte aussi les anciennes valeurs reçues avec un encodage Latin-1.
+      .replaceAll('\u00c3\u00a0', 'à')
+      .replaceAll('\u00c3\u00a2', 'â')
+      .replaceAll('\u00c3\u00a8', 'è')
+      .replaceAll('\u00c3\u00a9', 'é')
+      .replaceAll('\u00c3\u00aa', 'ê')
+      .replaceAll('\u00c3\u00ab', 'ë')
+      .replaceAll('\u00c3\u00af', 'ï')
+      .replaceAll('\u00c3\u00ae', 'î')
+      .replaceAll('\u00c3\u00b4', 'ô')
+      .replaceAll('\u00c3\u00b9', 'ù')
+      .replaceAll('\u00c3\u00bb', 'û')
+      .replaceAll('à', 'a')
+      .replaceAll('â', 'a')
+      .replaceAll('è', 'e')
+      .replaceAll('é', 'e')
+      .replaceAll('ê', 'e')
+      .replaceAll('ë', 'e')
+      .replaceAll('ï', 'i')
+      .replaceAll('î', 'i')
+      .replaceAll('ô', 'o')
+      .replaceAll('ù', 'u')
+      .replaceAll('û', 'u')
       .replaceAll(RegExp(r'\s+'), ' ')
       .replaceAll('-', ' ')
       .trim();
@@ -5250,54 +5324,54 @@ String? _frenchValue(String value) {
     'non': 'Non',
     'draft': 'Brouillon',
     'submitted': 'Soumis',
-    'validated': 'ValidÃ©',
-    'rejected': 'RejetÃ©',
+    'validated': 'Validé',
+    'rejected': 'Rejeté',
     'pending': 'En attente',
-    'approved': 'ApprouvÃ©',
+    'approved': 'Approuvé',
     'active': 'Actif',
     'inactive': 'Inactif',
-    'enabled': 'ActivÃ©',
-    'disabled': 'DÃ©sactivÃ©',
+    'enabled': 'Activé',
+    'disabled': 'Désactivé',
     'male': 'Masculin',
-    'female': 'FÃ©minin',
-    'boy': 'GarÃ§on',
-    'boys': 'GarÃ§ons',
+    'female': 'Féminin',
+    'boy': 'Garçon',
+    'boys': 'Garçons',
     'girl': 'Fille',
     'girls': 'Filles',
     'man': 'Homme',
     'woman': 'Femme',
-    'preschool': 'PrÃ©scolaire',
-    'prescolaire': 'PrÃ©scolaire',
+    'preschool': 'Préscolaire',
+    'prescolaire': 'Préscolaire',
     'primary': 'Primaire',
     'primaire': 'Primaire',
     'secondary': 'Secondaire',
     'secondaire': 'Secondaire',
-    'kindergarten': 'Jardin dâ€™enfants',
+    'kindergarten': 'Jardin d’enfants',
     'urban': 'Urbain',
     'rural': 'Rural',
-    'mechanized_paid': 'MÃ©canisÃ© et payÃ©',
-    'mechanized_unpaid': 'MÃ©canisÃ© et non payÃ©',
-    'non_mechanized': 'Non mÃ©canisÃ©',
+    'mechanized_paid': 'Mécanisé et payé',
+    'mechanized_unpaid': 'Mécanisé et non payé',
+    'non_mechanized': 'Non mécanisé',
     'program': 'Programme officiel',
-    'discipline': 'Discipline Ã  part',
-    'extracurricular': 'ActivitÃ© parascolaire',
-    'owner': 'PropriÃ©taire',
+    'discipline': 'Discipline à part',
+    'extracurricular': 'Activité parascolaire',
+    'owner': 'Propriétaire',
     'tenant': 'Locataire',
-    'co_owner': 'CopropriÃ©taire',
+    'co_owner': 'Copropriétaire',
     'semi_dur': 'Semi-dur',
     'hard': 'En dur',
     'hedge': 'Haie',
     'tap': 'Robinet',
     'borehole': 'Forage ou puits',
     'public': 'Public',
-    'private': 'PrivÃ©',
+    'private': 'Privé',
     'good': 'Bon',
     'fair': 'Moyen',
     'poor': 'Mauvais',
     'excellent': 'Excellent',
     'available': 'Disponible',
     'unavailable': 'Indisponible',
-    'present': 'PrÃ©sent',
+    'present': 'Présent',
     'absent': 'Absent',
     'none': 'Aucun',
     'other': 'Autre',
@@ -5336,35 +5410,35 @@ bool _isTruthy(dynamic value) {
   return text == 'true' || text == 'vrai' || text == 'oui' || text == '1';
 }
 
-/// Traduit les clÃ©s techniques des tableaux SIGE-DIGE en franÃ§ais.
+/// Traduit les clés techniques des tableaux SIGE-DIGE en français.
 /// Couvre les motifs : type_N, local_N, filial_N, qual_N, niveau_N, total_N,
-/// tableauN, matÃ©riaux (endur_bon / toles_mauvaisâ€¦), Ã¢ges, G/F/GF, etc.
+/// tableauN, matériaux (endur_bon / toles_mauvais…), âges, G/F/GF, etc.
 String? _digeGridLabel(String key) {
   final k = _normalize(key);
   if (k.isEmpty) return null;
 
   const simples = <String, String>{
-    'g': 'GarÃ§ons',
+    'g': 'Garçons',
     'f': 'Filles',
     'gf': 'Total',
-    'gh': 'Total gÃ©n.',
+    'gh': 'Total gén.',
     'h': 'Hommes',
     'total': 'Total',
-    'bon': 'Bon Ã©tat',
-    'mauvais': 'Mauvais Ã©tat',
-    'detruit': 'DÃ©truits',
-    'detruits': 'DÃ©truits',
-    'synced': 'SynchronisÃ©',
+    'bon': 'Bon état',
+    'mauvais': 'Mauvais état',
+    'detruit': 'Détruits',
+    'detruits': 'Détruits',
+    'synced': 'Synchronisé',
   };
   if (simples.containsKey(k)) return simples[k];
 
-  // MatÃ©riaux de construction : endur_bon / semidur_mauvais / pailleâ€¦ / toles_â€¦
+  // Matériaux de construction : endur_bon / semidur_mauvais / paille… / toles_…
   const materials = <String, String>{
     'endur': 'En dur',
     'semidur': 'Semi-dur',
     'paille': 'Paille (chaume)',
-    'toles': 'TÃ´les',
-    'toiles': 'TÃ´les',
+    'toles': 'Tôles',
+    'toiles': 'Tôles',
     'terre': 'Terre battue',
   };
   final material = RegExp(r'^(endur|semidur|paille|toles|toiles|terre)(bon|mauvais)$')
@@ -5372,15 +5446,15 @@ String? _digeGridLabel(String key) {
   if (material != null) {
     final name = materials[material.group(1)!] ?? material.group(1)!;
     final state =
-        material.group(2) == 'bon' ? 'Bon Ã©tat' : 'Mauvais Ã©tat';
+        material.group(2) == 'bon' ? 'Bon état' : 'Mauvais état';
     return '$name - $state';
   }
 
-  // Sous-tables d'effectifs (type_N, local_N, filial_N, qual_N, niveau_Nâ€¦)
+  // Sous-tables d'effectifs (type_N, local_N, filial_N, qual_N, niveau_N…)
   final prefixes = <String, String>{
     'type': 'Type',
     'local': 'Local',
-    'filial': 'FiliÃ¨re',
+    'filial': 'Filière',
     'qual': 'Qualification',
     'niveau': 'Niveau',
     'total': 'Total',
@@ -5401,7 +5475,7 @@ String? _digeGridLabel(String key) {
     }
   }
 
-  // FiliÃ¨res / colonnes n_N_f, t_N_f, f_N_f â€¦
+  // Filières / colonnes n_N_f, t_N_f, f_N_f …
   final cell = RegExp(r'^([ftn])(\d+)_(f|h)$').firstMatch(k);
   if (cell != null) {
     final index = int.tryParse(cell.group(2)!);
@@ -5418,17 +5492,17 @@ String? _digeGridLabel(String key) {
   if (tableau != null) return 'Tableau ${tableau.group(1)!}';
 
   final missinfo = RegExp(r'^tableau(\d+)info$').firstMatch(k);
-  if (missinfo != null) return 'Tableau ${missinfo.group(1)!} (dÃ©tails)';
+  if (missinfo != null) return 'Tableau ${missinfo.group(1)!} (détails)';
 
   final age = RegExp(r'^age_(\d+)_ans$').firstMatch(k);
   if (age != null) {
     final n = int.tryParse(age.group(1)!);
-    if (n != null) return n == 1 ? 'Ã‚ge : 1 an' : 'Ã‚ge : $n ans';
+    if (n != null) return n == 1 ? 'Âge : 1 an' : 'Âge : $n ans';
   }
 
   final admis = RegExp(r'^admis_(francais|math|match)$').firstMatch(k);
   if (admis != null) {
-    return admis.group(1) == 'francais' ? 'Admis - FranÃ§ais' : 'Admis - Maths';
+    return admis.group(1) == 'francais' ? 'Admis - Français' : 'Admis - Maths';
   }
 
   return null;
@@ -5438,179 +5512,179 @@ String _prettyLabel(String key) {
   final raw = key.trim();
   if (raw.isEmpty) return key;
 
-  // ClÃ©s techniques / tableaux des formulaires SIGE-DIGE
+  // Clés techniques / tableaux des formulaires SIGE-DIGE
   final grid = _digeGridLabel(raw);
   if (grid != null) return grid;
 
-  // Les formulaires SIGE/DIGE utilisent plusieurs conventions de clÃ©s
+  // Les formulaires SIGE/DIGE utilisent plusieurs conventions de clés
   // (camelCase, snake_case, kebab-case et variations de casse). Cette forme
-  // compacte permet d'appliquer la mÃªme traduction dans tous les cas.
+  // compacte permet d'appliquer la même traduction dans tous les cas.
   final compactKey = _normalize(raw).replaceAll(RegExp(r'[^a-z0-9]'), '');
   const digeLabels = <String, String>{
-    'academicYear': 'AnnÃ©e scolaire',
-    'schoolId': 'Identifiant de lâ€™Ã©cole',
-    'schoolName': 'Nom de lâ€™Ã©cole',
-    'chefName': 'Nom du chef dâ€™Ã©tablissement',
-    'chefPhone': 'TÃ©lÃ©phone du chef dâ€™Ã©tablissement',
-    'chefGender': 'Sexe du chef dâ€™Ã©tablissement',
-    'managementRegime': 'RÃ©gime de gestion',
-    'dinacopeId': 'NumÃ©ro DINACOPE',
-    'mechanization': 'Situation de mÃ©canisation',
-    'isMechanized': 'Ã‰tablissement mÃ©canisÃ©',
+    'academicYear': 'Année scolaire',
+    'schoolId': 'Identifiant de l’école',
+    'schoolName': 'Nom de l’école',
+    'chefName': 'Nom du chef d’établissement',
+    'chefPhone': 'Téléphone du chef d’établissement',
+    'chefGender': 'Sexe du chef d’établissement',
+    'managementRegime': 'Régime de gestion',
+    'dinacopeId': 'Numéro DINACOPE',
+    'mechanization': 'Situation de mécanisation',
+    'isMechanized': 'Établissement mécanisé',
     'environment': 'Milieu',
     'chiefTown': 'Chef-lieu',
     'territory': 'Territoire ou commune',
     'sector': 'Secteur ou quartier',
     'groupement': 'Groupement ou chefferie',
-    'educationalProvince': 'Province Ã©ducationnelle',
+    'educationalProvince': 'Province éducationnelle',
     'subDivision': 'Sous-division',
-    'codeAdmEtablissement': 'Code administratif de lâ€™Ã©tablissement',
+    'codeAdmEtablissement': 'Code administratif de l’établissement',
     'centreRegroupement': 'Centre de regroupement',
-    'generalInfo': 'Informations gÃ©nÃ©rales',
-    'statutPropriete': 'Statut de propriÃ©tÃ©',
-    'typeEcole': 'Type dâ€™Ã©cole',
-    'hasLocauxPartages': 'Locaux partagÃ©s',
-    'nom2emeEtablissement': 'Nom du deuxiÃ¨me Ã©tablissement',
+    'generalInfo': 'Informations générales',
+    'statutPropriete': 'Statut de propriété',
+    'typeEcole': 'Type d’école',
+    'hasLocauxPartages': 'Locaux partagés',
+    'nom2emeEtablissement': 'Nom du deuxième établissement',
     'hasActeJuridique': 'Acte juridique disponible',
-    'sourceActeJuridique': 'Source de lâ€™acte juridique',
-    'acteSourceAutre': 'Autre source de lâ€™acte juridique',
-    'actePrefixe': 'PrÃ©fixe de lâ€™acte juridique',
-    'acteNumero': 'NumÃ©ro de lâ€™acte juridique',
+    'sourceActeJuridique': 'Source de l’acte juridique',
+    'acteSourceAutre': 'Autre source de l’acte juridique',
+    'actePrefixe': 'Préfixe de l’acte juridique',
+    'acteNumero': 'Numéro de l’acte juridique',
     'documentFonctionnement': 'Document de fonctionnement',
-    'hasVisitesInspection': 'Visites dâ€™inspection reÃ§ues',
+    'hasVisitesInspection': 'Visites d’inspection reçues',
     'nombreVisites': 'Nombre de visites',
     'hasInfirmerie': 'Infirmerie disponible',
     'hasInternat': 'Internat disponible',
     'programs': 'Programmes',
     'hasProgrammesOfficiels': 'Programmes officiels disponibles',
     'nombreProgrammes': 'Nombre de programmes',
-    'plusAncienAnnee': 'AnnÃ©e du programme le plus ancien',
-    'plusRecentAnnee': 'AnnÃ©e du programme le plus rÃ©cent',
-    'hasManuelProcedure': 'Manuel de procÃ©dures disponible',
-    'hasPlanActionCommunautaire': 'Plan dâ€™action communautaire disponible',
+    'plusAncienAnnee': 'Année du programme le plus ancien',
+    'plusRecentAnnee': 'Année du programme le plus récent',
+    'hasManuelProcedure': 'Manuel de procédures disponible',
+    'hasPlanActionCommunautaire': 'Plan d’action communautaire disponible',
     'hasPlanCommunication': 'Plan de communication disponible',
-    'hasPlanDeveloppement': 'Plan de dÃ©veloppement disponible',
-    'hasPrevisionsBudgetaires': 'PrÃ©visions budgÃ©taires disponibles',
+    'hasPlanDeveloppement': 'Plan de développement disponible',
+    'hasPrevisionsBudgetaires': 'Prévisions budgétaires disponibles',
     'hasTableauBord': 'Tableau de bord disponible',
-    'activities': 'ActivitÃ©s',
-    'hasProjetEtablissement': 'Projet dâ€™Ã©tablissement disponible',
-    'hasFormationContinue': 'Formation continue organisÃ©e',
-    'hasActivitesParascolaires': 'ActivitÃ©s parascolaires organisÃ©es',
-    'hasForumsREP': 'Forums REP organisÃ©s',
+    'activities': 'Activités',
+    'hasProjetEtablissement': 'Projet d’établissement disponible',
+    'hasFormationContinue': 'Formation continue organisée',
+    'hasActivitesParascolaires': 'Activités parascolaires organisées',
+    'hasForumsREP': 'Forums REP organisés',
     'hasRAP': 'RAP disponible',
-    'hasRLDOperationnels': 'RLD opÃ©rationnels',
-    'chefParticipeRLD': 'Participation du chef dâ€™Ã©tablissement au RLD',
-    'hasAppuiTechFin': 'Appui technique ou financier reÃ§u',
-    'appuiTechFinLequel': 'Nature de lâ€™appui technique ou financier',
-    'hasProgrammeRefugies': 'Programme pour les rÃ©fugiÃ©s',
-    'refugiesOrganisme': 'Organisme chargÃ© du programme pour les rÃ©fugiÃ©s',
+    'hasRLDOperationnels': 'RLD opérationnels',
+    'chefParticipeRLD': 'Participation du chef d’établissement au RLD',
+    'hasAppuiTechFin': 'Appui technique ou financier reçu',
+    'appuiTechFinLequel': 'Nature de l’appui technique ou financier',
+    'hasProgrammeRefugies': 'Programme pour les réfugiés',
+    'refugiesOrganisme': 'Organisme chargé du programme pour les réfugiés',
     'organs': 'Organes de gestion',
-    'hasCOPA': 'ComitÃ© des parents disponible',
-    'hasCOGES': 'ComitÃ© de gestion scolaire disponible',
-    'hasMGP': 'MÃ©canisme de gestion des plaintes disponible',
-    'hasGouvernementEleves': 'Gouvernement des Ã©lÃ¨ves disponible',
-    'gouvernementEleves': 'Gouvernement des Ã©lÃ¨ves',
-    'operational': 'OpÃ©rationnel',
+    'hasCOPA': 'Comité des parents disponible',
+    'hasCOGES': 'Comité de gestion scolaire disponible',
+    'hasMGP': 'Mécanisme de gestion des plaintes disponible',
+    'hasGouvernementEleves': 'Gouvernement des élèves disponible',
+    'gouvernementEleves': 'Gouvernement des élèves',
+    'operational': 'Opérationnel',
     'members': 'Membres',
     'women': 'Femmes',
-    'meetings': 'RÃ©unions',
+    'meetings': 'Réunions',
     'reports': 'Rapports',
-    'presidentName': 'Nom du prÃ©sident',
-    'presidentPhone': 'TÃ©lÃ©phone du prÃ©sident',
-    'presidentGender': 'Sexe du prÃ©sident',
-    'hasCommittee': 'ComitÃ© disponible',
+    'presidentName': 'Nom du président',
+    'presidentPhone': 'Téléphone du président',
+    'presidentGender': 'Sexe du président',
+    'hasCommittee': 'Comité disponible',
     'focalName': 'Nom du point focal',
-    'focalPhone': 'TÃ©lÃ©phone du point focal',
+    'focalPhone': 'Téléphone du point focal',
     'focalGender': 'Sexe du point focal',
     'infrastructure': 'Infrastructures',
     'hasTrees': 'Arbres disponibles',
-    'treesPlanted': 'Arbres plantÃ©s',
-    'hasWasteManagement': 'Gestion des dÃ©chets disponible',
-    'hasWaterPoint': 'Point dâ€™eau disponible',
-    'waterPointType': 'Type de point dâ€™eau',
-    'hasEnergy': 'Source dâ€™Ã©nergie disponible',
-    'energyTypes': 'Types de sources dâ€™Ã©nergie',
+    'treesPlanted': 'Arbres plantés',
+    'hasWasteManagement': 'Gestion des déchets disponible',
+    'hasWaterPoint': 'Point d’eau disponible',
+    'waterPointType': 'Type de point d’eau',
+    'hasEnergy': 'Source d’énergie disponible',
+    'energyTypes': 'Types de sources d’énergie',
     'hasLatrines': 'Latrines disponibles',
     'latrineCounts': 'Nombre de latrines',
-    'hasPlayground': 'Cour de rÃ©crÃ©ation disponible',
+    'hasPlayground': 'Cour de récréation disponible',
     'hasSportsField': 'Terrain de sport disponible',
-    'hasFence': 'ClÃ´ture disponible',
-    'fenceType': 'Type de clÃ´ture',
+    'hasFence': 'Clôture disponible',
+    'fenceType': 'Type de clôture',
     'staff': 'Effectifs du personnel',
     'teaching': 'Personnel enseignant',
     'admin': 'Personnel administratif',
     'personnel': 'Personnel',
     'enseignants': 'Enseignants',
     'administratif': 'Personnel administratif',
-    'anneeEngagement': 'AnnÃ©e dâ€™engagement',
-    'anneeNaiss': 'AnnÃ©e de naissance',
-    'nonPaye': 'Non payÃ©',
-    'retraite': 'RetraitÃ©',
-    'themes': 'ThÃ¨mes',
-    'transversalThemes': 'ThÃ¨mes transversaux',
+    'anneeEngagement': 'Année d’engagement',
+    'anneeNaiss': 'Année de naissance',
+    'nonPaye': 'Non payé',
+    'retraite': 'Retraité',
+    'themes': 'Thèmes',
+    'transversalThemes': 'Thèmes transversaux',
     'hiv': 'VIH/SIDA et IST',
-    'sexualHealth': 'SantÃ© sexuelle et reproductive',
+    'sexualHealth': 'Santé sexuelle et reproductive',
     'firstAid': 'Premiers secours',
-    'violencePrevention': 'PrÃ©vention de la violence et du harcÃ¨lement',
-    'hygiene': 'HygiÃ¨ne personnelle et santÃ© bucco-dentaire',
-    'alcoholPrevention': 'PrÃ©vention de la consommation dâ€™alcool',
-    'tobaccoPrevention': 'PrÃ©vention du tabac et de la nicotine',
-    'physicalActivities': 'ActivitÃ©s physiques',
-    'vaccination': 'Vaccination contre les Ã©pidÃ©mies',
-    'diseasePrevention': 'PrÃ©vention des maladies infectieuses',
-    'genderEquality': 'Ã‰galitÃ© des genres',
-    'socialInclusion': 'Ã‰quitÃ© et inclusion sociale',
-    'internetSafety': 'Utilisation sÃ©curisÃ©e dâ€™Internet',
+    'violencePrevention': 'Prévention de la violence et du harcèlement',
+    'hygiene': 'Hygiène personnelle et santé bucco-dentaire',
+    'alcoholPrevention': 'Prévention de la consommation d’alcool',
+    'tobaccoPrevention': 'Prévention du tabac et de la nicotine',
+    'physicalActivities': 'Activités physiques',
+    'vaccination': 'Vaccination contre les épidémies',
+    'diseasePrevention': 'Prévention des maladies infectieuses',
+    'genderEquality': 'Égalité des genres',
+    'socialInclusion': 'Équité et inclusion sociale',
+    'internetSafety': 'Utilisation sécurisée d’Internet',
     'hasProgram': 'Programme disponible',
     'inSchedule': 'Repris dans la grille horaire',
-    'taught': 'EnseignÃ©',
-    'teachersTrainedEVF': 'Enseignants formÃ©s en EVF',
-    'numberOfTeachersTeachingEVF': 'Nombre dâ€™enseignants assurant lâ€™EVF',
-    'numberOfTrainedTeachers': 'Nombre dâ€™enseignants formÃ©s',
-    'numberOfTrainedTeachersF': 'Nombre dâ€™enseignantes formÃ©es',
-    'orientationCouncil': 'Conseil dâ€™orientation',
-    'recoveryCenter': 'Centre de rÃ©cupÃ©ration',
-    'regulations': 'RÃ¨glement',
+    'taught': 'Enseigné',
+    'teachersTrainedEVF': 'Enseignants formés en EVF',
+    'numberOfTeachersTeachingEVF': 'Nombre d’enseignants assurant l’EVF',
+    'numberOfTrainedTeachers': 'Nombre d’enseignants formés',
+    'numberOfTrainedTeachersF': 'Nombre d’enseignantes formées',
+    'orientationCouncil': 'Conseil d’orientation',
+    'recoveryCenter': 'Centre de récupération',
+    'regulations': 'Règlement',
     'training': 'Formation',
-    'chefForme': 'Chef dâ€™Ã©tablissement formÃ©',
-    'totalEducateurs': 'Nombre total dâ€™Ã©ducateurs',
-    'educateursFormes': 'Ã‰ducateurs formÃ©s',
+    'chefForme': 'Chef d’établissement formé',
+    'totalEducateurs': 'Nombre total d’éducateurs',
+    'educateursFormes': 'Éducateurs formés',
     'dontFemmes': 'Dont femmes',
-    'formes12Mois': 'FormÃ©s au cours des 12 derniers mois',
-    'formesPremierSecours': 'FormÃ©s aux premiers secours',
-    'reunionsPV': 'RÃ©unions avec procÃ¨s-verbal',
-    'visitesInspection': 'Visites dâ€™inspection',
+    'formes12Mois': 'Formés au cours des 12 derniers mois',
+    'formesPremierSecours': 'Formés aux premiers secours',
+    'reunionsPV': 'Réunions avec procès-verbal',
+    'visitesInspection': 'Visites d’inspection',
     'inspectionC3': 'Inspection C3',
-    'formationGenreTotal': 'Formation sur le genre â€” total',
-    'formationGenreFemmes': 'Formation sur le genre â€” femmes',
+    'formationGenreTotal': 'Formation sur le genre — total',
+    'formationGenreFemmes': 'Formation sur le genre — femmes',
     'formationGenreEnseignants': 'Formation des enseignants sur le genre',
-    'formationPlanifTotal': 'Formation en planification â€” total',
-    'formationPlanifFemmes': 'Formation en planification â€” femmes',
-    'formationSanteTotal': 'Formation en santÃ© â€” total',
-    'formationSanteFemmes': 'Formation en santÃ© â€” femmes',
+    'formationPlanifTotal': 'Formation en planification — total',
+    'formationPlanifFemmes': 'Formation en planification — femmes',
+    'formationSanteTotal': 'Formation en santé — total',
+    'formationSanteFemmes': 'Formation en santé — femmes',
     'violenceCases': 'Cas de violence',
     'statistics': 'Statistiques',
-    'preschoolEnrollment': 'Effectifs du prÃ©scolaire',
+    'preschoolEnrollment': 'Effectifs du préscolaire',
     'primaryEnrollment': 'Effectifs du primaire',
     'secondaryEnrollment': 'Effectifs du secondaire',
-    'numberOfFilials': 'Nombre de filiÃ¨res ou sections',
-    'materials': 'MatÃ©riels',
+    'numberOfFilials': 'Nombre de filières ou sections',
+    'materials': 'Matériels',
     'textbooks': 'Manuels scolaires',
-    'equipment': 'Ã‰quipements',
+    'equipment': 'Équipements',
     'benches': 'Bancs',
     'adminPersonnel': 'Personnel administratif',
     'classrooms': 'Salles de classe',
     'teachers': 'Enseignants',
-    'pailleBon': 'Paille â€” bon Ã©tat',
-    'pailleMauvais': 'Paille â€” mauvais Ã©tat',
-    'tolesBon': 'TÃ´les â€” bon Ã©tat',
-    'tolesMauvais': 'TÃ´les â€” mauvais Ã©tat',
-    'detruits': 'DÃ©truits',
+    'pailleBon': 'Paille — bon état',
+    'pailleMauvais': 'Paille — mauvais état',
+    'tolesBon': 'Tôles — bon état',
+    'tolesMauvais': 'Tôles — mauvais état',
+    'detruits': 'Détruits',
     'totalH': 'Total hommes',
     'totalF': 'Total femmes',
-    'totalG': 'Total garÃ§ons',
-    'totalGF': 'Total gÃ©nÃ©ral',
-    'key': 'ClÃ©',
+    'totalG': 'Total garçons',
+    'totalGF': 'Total général',
+    'key': 'Clé',
   };
   for (final entry in digeLabels.entries) {
     final candidate =
@@ -5619,26 +5693,26 @@ String _prettyLabel(String key) {
   }
 
   const frenchLabels = <String, String>{
-    'academicYear': 'AnnÃ©e scolaire',
+    'academicYear': 'Année scolaire',
     'adresse': 'Adresse',
     'address': 'Adresse',
     'admin': 'Administration',
     'administration': 'Administration',
     'administrativeStaff': 'Personnel administratif',
-    'age': 'Ã‚ge',
-    'annee': 'AnnÃ©e',
-    'anneeScolaire': 'AnnÃ©e scolaire',
-    'attendance': 'AssiduitÃ©',
-    'availability': 'DisponibilitÃ©',
+    'age': 'Âge',
+    'annee': 'Année',
+    'anneeScolaire': 'Année scolaire',
+    'attendance': 'Assiduité',
+    'availability': 'Disponibilité',
     'average': 'Moyenne',
     'birthDate': 'Date de naissance',
     'birthday': 'Date de naissance',
-    'boy': 'GarÃ§on',
-    'boys': 'GarÃ§ons',
-    'building': 'BÃ¢timent',
-    'buildings': 'BÃ¢timents',
-    'capacity': 'CapacitÃ©',
-    'category': 'CatÃ©gorie',
+    'boy': 'Garçon',
+    'boys': 'Garçons',
+    'building': 'Bâtiment',
+    'buildings': 'Bâtiments',
+    'capacity': 'Capacité',
+    'category': 'Catégorie',
     'city': 'Ville',
     'class': 'Classe',
     'classes': 'Classes',
@@ -5646,55 +5720,55 @@ String _prettyLabel(String key) {
     'classrooms': 'Salles de classe',
     'className': 'Nom de la classe',
     'classSize': 'Effectif de la classe',
-    'cleEcole': 'ClÃ© de lâ€™Ã©cole',
+    'cleEcole': 'Clé de l’école',
     'code': 'Code',
     'comment': 'Commentaire',
     'comments': 'Commentaires',
     'commune': 'Commune',
-    'completed': 'TerminÃ©',
-    'condition': 'Ã‰tat',
+    'completed': 'Terminé',
+    'condition': 'État',
     'construction': 'Construction',
     'contact': 'Contact',
     'count': 'Nombre',
     'country': 'Pays',
     'course': 'Cours',
     'courses': 'Cours',
-    'createdAt': 'Date de crÃ©ation',
-    'data': 'DonnÃ©es',
+    'createdAt': 'Date de création',
+    'data': 'Données',
     'date': 'Date',
     'dateOfBirth': 'Date de naissance',
     'description': 'Description',
     'device': 'Appareil',
     'devices': 'Appareils',
-    'diploma': 'DiplÃ´me',
-    'diplomas': 'DiplÃ´mes',
+    'diploma': 'Diplôme',
+    'diplomas': 'Diplômes',
     'disability': 'Handicap',
     'district': 'District',
-    'duration': 'DurÃ©e',
-    'education': 'Ã‰ducation',
+    'duration': 'Durée',
+    'education': 'Éducation',
     'effectif': 'Effectif',
-    'electricity': 'Ã‰lectricitÃ©',
-    'eleve': 'Ã‰lÃ¨ve',
-    'eleves': 'Ã‰lÃ¨ves',
+    'electricity': 'Électricité',
+    'eleve': 'Élève',
+    'eleves': 'Élèves',
     'email': 'Adresse e-mail',
     'endDate': 'Date de fin',
     'enseignant': 'Enseignant',
     'enseignants': 'Enseignants',
     'enrollment': 'Inscriptions',
-    'equipment': 'Ã‰quipement',
-    'equipments': 'Ã‰quipements',
-    'equipements': 'Ã‰quipements',
+    'equipment': 'Équipement',
+    'equipments': 'Équipements',
+    'equipements': 'Équipements',
     'female': 'Filles',
     'females': 'Filles',
     'fille': 'Fille',
     'filles': 'Filles',
-    'firstName': 'PrÃ©nom',
+    'firstName': 'Prénom',
     'form': 'Formulaire',
     'forms': 'Formulaires',
     'function': 'Fonction',
     'furniture': 'Mobilier',
-    'garcon': 'GarÃ§on',
-    'garcons': 'GarÃ§ons',
+    'garcon': 'Garçon',
+    'garcons': 'Garçons',
     'gender': 'Sexe',
     'girl': 'Fille',
     'girls': 'Filles',
@@ -5702,7 +5776,7 @@ String _prettyLabel(String key) {
     'group': 'Groupe',
     'groups': 'Groupes',
     'handicap': 'Handicap',
-    'health': 'SantÃ©',
+    'health': 'Santé',
     'hour': 'Heure',
     'hours': 'Heures',
     'id': 'Identifiant',
@@ -5710,26 +5784,26 @@ String _prettyLabel(String key) {
     'infrastructure': 'Infrastructure',
     'internet': 'Internet',
     'isActive': 'Actif',
-    'isCompleted': 'TerminÃ©',
-    'kindergarten': 'Jardin dâ€™enfants',
-    'label': 'LibellÃ©',
+    'isCompleted': 'Terminé',
+    'kindergarten': 'Jardin d’enfants',
+    'label': 'Libellé',
     'lastName': 'Nom',
     'latitude': 'Latitude',
     'level': 'Niveau',
-    'library': 'BibliothÃ¨que',
+    'library': 'Bibliothèque',
     'local': 'Local',
     'locals': 'Locaux',
     'location': 'Localisation',
     'longitude': 'Longitude',
-    'male': 'GarÃ§ons',
-    'males': 'GarÃ§ons',
+    'male': 'Garçons',
+    'males': 'Garçons',
     'manager': 'Responsable',
-    'materiel': 'MatÃ©riel',
-    'material': 'MatÃ©riel',
-    'materials': 'MatÃ©riels',
-    'maternity': 'MaternitÃ©',
+    'materiel': 'Matériel',
+    'material': 'Matériel',
+    'materials': 'Matériels',
+    'maternity': 'Maternité',
     'name': 'Nom',
-    'network': 'RÃ©seau',
+    'network': 'Réseau',
     'niveau': 'Niveau',
     'nom': 'Nom',
     'nombre': 'Nombre',
@@ -5739,27 +5813,27 @@ String _prettyLabel(String key) {
     'observation': 'Observation',
     'observations': 'Observations',
     'option': 'Option',
-    'ownership': 'PropriÃ©tÃ©',
+    'ownership': 'Propriété',
     'parent': 'Parent',
     'parents': 'Parents',
     'percentage': 'Pourcentage',
     'personnel': 'Personnel',
-    'phone': 'TÃ©lÃ©phone',
+    'phone': 'Téléphone',
     'photo': 'Photo',
     'postnom': 'Postnom',
-    'presence': 'PrÃ©sence',
-    'presences': 'PrÃ©sences',
-    'preschool': 'PrÃ©scolaire',
-    'prescolaire': 'PrÃ©scolaire',
+    'presence': 'Présence',
+    'presences': 'Présences',
+    'preschool': 'Préscolaire',
+    'prescolaire': 'Préscolaire',
     'primary': 'Primaire',
     'primaire': 'Primaire',
-    'principal': 'PrÃ©fet / Directeur',
+    'principal': 'Préfet / Directeur',
     'profession': 'Profession',
     'promoteur': 'Promoteur',
     'province': 'Province',
-    'pupil': 'Ã‰lÃ¨ve',
-    'pupils': 'Ã‰lÃ¨ves',
-    'quantity': 'QuantitÃ©',
+    'pupil': 'Élève',
+    'pupils': 'Élèves',
+    'quantity': 'Quantité',
     'quarter': 'Trimestre',
     'rate': 'Taux',
     'remark': 'Remarque',
@@ -5769,10 +5843,10 @@ String _prettyLabel(String key) {
     'sanitation': 'Assainissement',
     'schedule': 'Horaire',
     'schedules': 'Horaires',
-    'school': 'Ã‰cole',
-    'schoolCode': 'Code de lâ€™Ã©cole',
-    'schoolKey': 'ClÃ© de lâ€™Ã©cole',
-    'schoolName': 'Nom de lâ€™Ã©cole',
+    'school': 'École',
+    'schoolCode': 'Code de l’école',
+    'schoolKey': 'Clé de l’école',
+    'schoolName': 'Nom de l’école',
     'secondary': 'Secondaire',
     'secondaire': 'Secondaire',
     'section': 'Section',
@@ -5782,38 +5856,38 @@ String _prettyLabel(String key) {
     'size': 'Taille',
     'source': 'Source',
     'staff': 'Personnel',
-    'startDate': 'Date de dÃ©but',
+    'startDate': 'Date de début',
     'statistics': 'Statistiques',
     'status': 'Statut',
-    'student': 'Ã‰lÃ¨ve',
-    'students': 'Ã‰lÃ¨ves',
-    'subject': 'MatiÃ¨re',
-    'subjects': 'MatiÃ¨res',
+    'student': 'Élève',
+    'students': 'Élèves',
+    'subject': 'Matière',
+    'subjects': 'Matières',
     'submittedAt': 'Date de soumission',
-    'summary': 'RÃ©sumÃ©',
+    'summary': 'Résumé',
     'teacher': 'Enseignant',
     'teachers': 'Enseignants',
-    'telephone': 'TÃ©lÃ©phone',
+    'telephone': 'Téléphone',
     'title': 'Titre',
     'toilet': 'Toilette',
     'toilets': 'Toilettes',
     'total': 'Total',
-    'totalBoys': 'Total garÃ§ons',
+    'totalBoys': 'Total garçons',
     'totalGirls': 'Total filles',
-    'totalStudents': 'Total des Ã©lÃ¨ves',
+    'totalStudents': 'Total des élèves',
     'type': 'Type',
     'updatedAt': 'Date de modification',
     'value': 'Valeur',
     'ville': 'Ville',
     'water': 'Eau',
-    'year': 'AnnÃ©e',
+    'year': 'Année',
   };
 
-  // Correspondance exacte (clÃ© API)
+  // Correspondance exacte (clé API)
   final exact = frenchLabels[raw] ?? frenchLabels[_normalize(raw)];
   if (exact != null) return exact;
 
-  // DÃ©coupage camelCase / snake_case / kebab-case
+  // Découpage camelCase / snake_case / kebab-case
   final words = raw
       .replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m[1]} ${m[2]}')
       .replaceAllMapped(
@@ -5828,17 +5902,17 @@ String _prettyLabel(String key) {
     'address': 'adresse',
     'admin': 'administratif',
     'administrative': 'administratif',
-    'age': 'Ã¢ge',
-    'attendance': 'assiduitÃ©',
+    'age': 'âge',
+    'attendance': 'assiduité',
     'average': 'moyenne',
     'birth': 'naissance',
     'birthday': 'naissance',
-    'boy': 'garÃ§on',
-    'boys': 'garÃ§ons',
-    'building': 'bÃ¢timent',
-    'buildings': 'bÃ¢timents',
-    'capacity': 'capacitÃ©',
-    'category': 'catÃ©gorie',
+    'boy': 'garçon',
+    'boys': 'garçons',
+    'building': 'bâtiment',
+    'buildings': 'bâtiments',
+    'capacity': 'capacité',
+    'category': 'catégorie',
     'city': 'ville',
     'class': 'classe',
     'classes': 'classes',
@@ -5847,34 +5921,34 @@ String _prettyLabel(String key) {
     'code': 'code',
     'comment': 'commentaire',
     'comments': 'commentaires',
-    'completed': 'terminÃ©',
-    'condition': 'Ã©tat',
+    'completed': 'terminé',
+    'condition': 'état',
     'contact': 'contact',
     'count': 'nombre',
     'country': 'pays',
     'course': 'cours',
     'courses': 'cours',
-    'created': 'crÃ©ation',
-    'data': 'donnÃ©es',
+    'created': 'création',
+    'data': 'données',
     'date': 'date',
     'description': 'description',
     'device': 'appareil',
     'devices': 'appareils',
-    'diploma': 'diplÃ´me',
-    'diplomas': 'diplÃ´mes',
+    'diploma': 'diplôme',
+    'diplomas': 'diplômes',
     'disability': 'handicap',
     'district': 'district',
-    'duration': 'durÃ©e',
-    'education': 'Ã©ducation',
-    'electricity': 'Ã©lectricitÃ©',
+    'duration': 'durée',
+    'education': 'éducation',
+    'electricity': 'électricité',
     'email': 'e-mail',
     'end': 'fin',
     'enrollment': 'inscriptions',
-    'equipment': 'Ã©quipement',
-    'equipments': 'Ã©quipements',
+    'equipment': 'équipement',
+    'equipments': 'équipements',
     'female': 'filles',
     'females': 'filles',
-    'first': 'prÃ©nom',
+    'first': 'prénom',
     'form': 'formulaire',
     'forms': 'formulaires',
     'function': 'fonction',
@@ -5885,50 +5959,50 @@ String _prettyLabel(String key) {
     'grade': 'niveau',
     'group': 'groupe',
     'groups': 'groupes',
-    'health': 'santÃ©',
+    'health': 'santé',
     'hour': 'heure',
     'hours': 'heures',
     'id': 'identifiant',
     'identifier': 'identifiant',
     'infrastructure': 'infrastructure',
     'internet': 'internet',
-    'kindergarten': 'prÃ©scolaire',
-    'label': 'libellÃ©',
+    'kindergarten': 'préscolaire',
+    'label': 'libellé',
     'last': 'nom',
     'level': 'niveau',
-    'library': 'bibliothÃ¨que',
+    'library': 'bibliothèque',
     'local': 'local',
     'locals': 'locaux',
     'location': 'localisation',
-    'male': 'garÃ§ons',
-    'males': 'garÃ§ons',
+    'male': 'garçons',
+    'males': 'garçons',
     'manager': 'responsable',
-    'material': 'matÃ©riel',
-    'materials': 'matÃ©riels',
+    'material': 'matériel',
+    'materials': 'matériels',
     'name': 'nom',
-    'network': 'rÃ©seau',
+    'network': 'réseau',
     'number': 'nombre',
     'observation': 'observation',
     'observations': 'observations',
     'of': 'de',
     'option': 'option',
-    'ownership': 'propriÃ©tÃ©',
+    'ownership': 'propriété',
     'parent': 'parent',
     'parents': 'parents',
     'percentage': 'pourcentage',
     'personnel': 'personnel',
-    'phone': 'tÃ©lÃ©phone',
+    'phone': 'téléphone',
     'photo': 'photo',
-    'presence': 'prÃ©sence',
-    'presences': 'prÃ©sences',
-    'preschool': 'prÃ©scolaire',
+    'presence': 'présence',
+    'presences': 'présences',
+    'preschool': 'préscolaire',
     'primary': 'primaire',
     'principal': 'directeur',
     'profession': 'profession',
     'province': 'province',
-    'pupil': 'Ã©lÃ¨ve',
-    'pupils': 'Ã©lÃ¨ves',
-    'quantity': 'quantitÃ©',
+    'pupil': 'élève',
+    'pupils': 'élèves',
+    'quantity': 'quantité',
     'quarter': 'trimestre',
     'rate': 'taux',
     'remark': 'remarque',
@@ -5938,7 +6012,7 @@ String _prettyLabel(String key) {
     'sanitation': 'assainissement',
     'schedule': 'horaire',
     'schedules': 'horaires',
-    'school': 'Ã©cole',
+    'school': 'école',
     'secondary': 'secondaire',
     'section': 'section',
     'sex': 'sexe',
@@ -5946,18 +6020,18 @@ String _prettyLabel(String key) {
     'size': 'taille',
     'source': 'source',
     'staff': 'personnel',
-    'start': 'dÃ©but',
+    'start': 'début',
     'statistics': 'statistiques',
     'status': 'statut',
-    'student': 'Ã©lÃ¨ve',
-    'students': 'Ã©lÃ¨ves',
-    'subject': 'matiÃ¨re',
-    'subjects': 'matiÃ¨res',
+    'student': 'élève',
+    'students': 'élèves',
+    'subject': 'matière',
+    'subjects': 'matières',
     'submitted': 'soumission',
-    'summary': 'rÃ©sumÃ©',
+    'summary': 'résumé',
     'teacher': 'enseignant',
     'teachers': 'enseignants',
-    'telephone': 'tÃ©lÃ©phone',
+    'telephone': 'téléphone',
     'title': 'titre',
     'toilet': 'toilette',
     'toilets': 'toilettes',
@@ -5966,33 +6040,33 @@ String _prettyLabel(String key) {
     'updated': 'modification',
     'value': 'valeur',
     'water': 'eau',
-    'year': 'annÃ©e',
+    'year': 'année',
     'at': '',
     'women': 'femmes',
     'men': 'hommes',
     //'girls': 'filles',
     'teaching': 'enseignement',
     'members': 'membres',
-    'meetings': 'rÃ©unions',
+    'meetings': 'réunions',
     'reports': 'rapports',
-    'regulation': 'rÃ©glement',
-    'regulations': 'rÃ©glements',
+    'regulation': 'réglement',
+    'regulations': 'réglements',
     'training': 'formation',
-    'operational': 'opÃ©rationnel',
-    'president': 'prÃ©sident',
-    'committee': 'comitÃ©',
+    'operational': 'opérationnel',
+    'president': 'président',
+    'committee': 'comité',
     'council': 'conseil',
     'orientation': 'orientation',
     'center': 'centre',
-    'recovery': 'rÃ©cupÃ©ration',
-    'playground': 'cour de rÃ©crÃ©ation',
+    'recovery': 'récupération',
+    'playground': 'cour de récréation',
     'sports': 'sports',
-    'fence': 'clÃ´ture',
+    'fence': 'clôture',
     'trees': 'arbres',
-    'planted': 'plantÃ©s',
-    'energy': 'Ã©nergie',
+    'planted': 'plantés',
+    'energy': 'énergie',
     'latrines': 'latrines',
-    'taught': 'enseignÃ©',
+    'taught': 'enseigné',
   };
 
   final translatedWords = <String>[];

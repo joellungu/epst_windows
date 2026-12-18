@@ -1,6 +1,6 @@
 {
-    "name": "epst_windows_app",
-    "short_name": "epst_windows_app",
+    "name": "Educ App Admin",
+    "short_name": "Educ Admin",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

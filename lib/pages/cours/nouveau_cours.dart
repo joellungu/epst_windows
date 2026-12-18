@@ -5,7 +5,7 @@ import 'package:get/get.dart';
 import 'package:file_picker/file_picker.dart';
 import 'cours_categorie_controller.dart';
 import 'package:dio/dio.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:percent_indicator/percent_indicator.dart';
 
 final dio = Dio();

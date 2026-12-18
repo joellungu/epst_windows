@@ -1,5 +1,5 @@
-import 'package:epst_windows_app/pages/accueil.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
+import 'package:educ_app_admin/pages/accueil.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';

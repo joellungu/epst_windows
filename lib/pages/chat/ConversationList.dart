@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'package:epst_windows_app/pages/chat/AgentChatScreen.dart';
-import 'package:epst_windows_app/pages/chat/ApiService.dart';
-import 'package:epst_windows_app/pages/chat/Conversation.dart';
-import 'package:epst_windows_app/pages/chat/SendMessageRequest.dart';
+import 'package:educ_app_admin/pages/chat/AgentChatScreen.dart';
+import 'package:educ_app_admin/pages/chat/ApiService.dart';
+import 'package:educ_app_admin/pages/chat/Conversation.dart';
+import 'package:educ_app_admin/pages/chat/SendMessageRequest.dart';
 import 'package:flutter/material.dart';
 
 class ConversationList extends StatefulWidget {

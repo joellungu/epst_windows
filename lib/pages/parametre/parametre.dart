@@ -1,4 +1,4 @@
-import 'package:epst_windows_app/pages/parametre/taux.dart';
+import 'package:educ_app_admin/pages/parametre/taux.dart';
 import 'package:flutter/material.dart';
 
 class Parametre extends StatelessWidget {

@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:epst_windows_app/pages/plainte/details.dart';
-import 'package:epst_windows_app/pages/plainte/plainte.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
+import 'package:educ_app_admin/pages/plainte/details.dart';
+import 'package:educ_app_admin/pages/plainte/plainte.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:process_run/shell.dart';

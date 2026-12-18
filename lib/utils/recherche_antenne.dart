@@ -1,4 +1,4 @@
-import 'package:epst_windows_app/main.dart';
+import 'package:educ_app_admin/main.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

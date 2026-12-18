@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:epst_windows_app/utils/connexion.dart';
-import 'package:epst_windows_app/utils/requette.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/utils/requette.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 

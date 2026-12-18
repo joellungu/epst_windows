@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'package:epst_windows_app/pages/chat/ApiService.dart';
-import 'package:epst_windows_app/pages/chat/ChatScreen.dart';
-import 'package:epst_windows_app/pages/chat/Conversation.dart';
+import 'package:educ_app_admin/pages/chat/ApiService.dart';
+import 'package:educ_app_admin/pages/chat/ChatScreen.dart';
+import 'package:educ_app_admin/pages/chat/Conversation.dart';
 import 'package:flutter/material.dart';
 
 class WaitingScreen extends StatefulWidget {

@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:epst_windows_app/pages/demande_documents/details_demande.dart';
-import 'package:epst_windows_app/pages/formation_distante/InspecteurCoursFormScreen.dart';
-import 'package:epst_windows_app/pages/formation_distante/inspecteur_cours.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
-import 'package:epst_windows_app/utils/requette.dart';
+import 'package:educ_app_admin/pages/demande_documents/details_demande.dart';
+import 'package:educ_app_admin/pages/formation_distante/InspecteurCoursFormScreen.dart';
+import 'package:educ_app_admin/pages/formation_distante/inspecteur_cours.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/utils/requette.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';

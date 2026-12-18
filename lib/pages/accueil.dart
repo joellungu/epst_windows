@@ -1,21 +1,21 @@
-import 'package:epst_windows_app/main.dart';
-import 'package:epst_windows_app/pages/chat/ConversationList.dart';
-import 'package:epst_windows_app/pages/classes/classe.dart';
-import 'package:epst_windows_app/pages/cours/scorm_progression_eleves.dart';
-import 'package:epst_windows_app/pages/demande_documents/demande_documents.dart';
-import 'package:epst_windows_app/pages/document_officiel/arretes_ministeriel.dart';
-import 'package:epst_windows_app/pages/document_officiel/message_phonique.dart';
-import 'package:epst_windows_app/pages/document_officiel/notes_circulaires.dart';
-import 'package:epst_windows_app/pages/document_officiel/notifications_arretes.dart';
-import 'package:epst_windows_app/pages/formation_distante/formation_distante.dart';
-import 'package:epst_windows_app/pages/formation_distante/horaires_admin.dart';
-import 'package:epst_windows_app/pages/formation_distante/live_sessions_admin.dart';
-import 'package:epst_windows_app/pages/plainte/plainte.dart';
-import 'package:epst_windows_app/pages/profile/profile.dart';
-import 'package:epst_windows_app/pages/sms_compagne.dart';
-import 'package:epst_windows_app/pages/reformes/uploade_reformes.dart';
-import 'package:epst_windows_app/splash.dart';
-import 'package:epst_windows_app/utils/roles.dart';
+import 'package:educ_app_admin/main.dart';
+import 'package:educ_app_admin/pages/chat/ConversationList.dart';
+import 'package:educ_app_admin/pages/classes/classe.dart';
+import 'package:educ_app_admin/pages/cours/scorm_progression_eleves.dart';
+import 'package:educ_app_admin/pages/demande_documents/demande_documents.dart';
+import 'package:educ_app_admin/pages/document_officiel/arretes_ministeriel.dart';
+import 'package:educ_app_admin/pages/document_officiel/message_phonique.dart';
+import 'package:educ_app_admin/pages/document_officiel/notes_circulaires.dart';
+import 'package:educ_app_admin/pages/document_officiel/notifications_arretes.dart';
+import 'package:educ_app_admin/pages/formation_distante/formation_distante.dart';
+import 'package:educ_app_admin/pages/formation_distante/horaires_admin.dart';
+import 'package:educ_app_admin/pages/formation_distante/live_sessions_admin.dart';
+import 'package:educ_app_admin/pages/plainte/plainte.dart';
+import 'package:educ_app_admin/pages/profile/profile.dart';
+import 'package:educ_app_admin/pages/sms_compagne.dart';
+import 'package:educ_app_admin/pages/reformes/uploade_reformes.dart';
+import 'package:educ_app_admin/splash.dart';
+import 'package:educ_app_admin/utils/roles.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -25,7 +25,6 @@ import 'annonces/annonces.dart';
 import 'archive/archive.dart';
 import 'cours/cours.dart';
 import 'cours/scorm_progression_professeurs.dart';
-import 'demande_diplome/demande_diplome.dart';
 import 'secretariat/secretaria_general.dart';
 import 'ecoles/smart_kelasi_schools.dart';
 import 'load_mag/uploade_magasin.dart';
@@ -120,11 +119,6 @@ class _Accueil extends State<Accueil> {
             },
           if (_is([0, 1, 7, 9, 10]))
             {"nom": "Demande Documents", "icon": Icons.folder_copy_outlined},
-          if (_is([0, 1, 7, 8, 13]))
-            {
-              "nom": "Demande Diplome",
-              "icon": Icons.workspace_premium_outlined
-            },
           if (_is([0, 1, 7, 8, 14, 15]))
             {"nom": "Transferts eleves", "icon": Icons.swap_horiz},
           if (_is([0, 6]))
@@ -148,7 +142,7 @@ class _Accueil extends State<Accueil> {
             },
           if (_is([0, 1]))
             {
-              "nom": "Upload formation EPST",
+              "nom": "Gestion des formations",
               "icon": Icons.cast_for_education
             },
           if (_is([0]))
@@ -213,7 +207,7 @@ class _Accueil extends State<Accueil> {
                 agentMatricule: widget.u['matricule']));
         break;
       case "Bibliothèque":
-      case "Upload formation EPST":
+      case "Gestion des formations":
         setState(() => aff = UploadCours());
         break;
       case "Progression professeurs":
@@ -230,9 +224,6 @@ class _Accueil extends State<Accueil> {
         break;
       case "Demande Documents":
         setState(() => aff = DemandeDocuments(widget.u));
-        break;
-      case "Demande Diplome":
-        setState(() => aff = DemandeDiplomes(widget.u));
         break;
       case "Chat archive":
         setState(

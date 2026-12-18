@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:epst_windows_app/pages/admin/admin_controller.dart';
-import 'package:epst_windows_app/pages/controllers/plainte_controller.dart';
-import 'package:epst_windows_app/pages/demande_diplome/demande_diplome_controller.dart';
+import 'package:educ_app_admin/pages/admin/admin_controller.dart';
+import 'package:educ_app_admin/pages/controllers/plainte_controller.dart';
+import 'package:educ_app_admin/pages/demande_diplome/demande_diplome_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'main.dart';

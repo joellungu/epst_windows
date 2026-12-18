@@ -1,7 +1,8 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:epst_windows_app/pages/ministre/ministre.dart';
+import 'package:educ_app_admin/pages/ministre/ministre.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 
 class LoginMin extends StatefulWidget {
@@ -30,9 +31,40 @@ class _LoginMin extends State<LoginMin> {
                   height: 300,
                   width: 300,
                   alignment: Alignment.center,
-                  child: Image.asset(
-                    "assets/EPST APP.png",
-                    fit: BoxFit.fill,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        height: 190,
+                        width: 190,
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(36),
+                        ),
+                        child: SvgPicture.asset(
+                          "assets/educ_app_admin_logo.svg",
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        "Educ App Admin",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF123A6F),
+                          fontSize: 25,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        "Gestion scolaire",
+                        style: TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

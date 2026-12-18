@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:epst_windows_app/utils/requette.dart';
+import 'package:educ_app_admin/utils/requette.dart';
 import 'package:get/get.dart';
 
 class SecretariatController extends GetxController with StateMixin<List> {
@@ -42,7 +42,7 @@ class SecretariatController extends GetxController with StateMixin<List> {
       }
       Get.back();
       allSecretariats();
-      Get.snackbar("Succes", "Enregistrement effectué");
+      Get.snackbar("Succès", "Enregistrement effectué");
     } else {
       print("rep er: ${response.statusCode}");
       print("rep er: ${response.body}");
@@ -85,12 +85,12 @@ class SecretariatController extends GetxController with StateMixin<List> {
       }
       Get.back();
       allSecretariats();
-      Get.snackbar("Succes", "Mise Ã  jour effectuÃ©e");
+      Get.snackbar("Succès", "Mise à jour effectuée");
     } else {
       print("rep er: ${response.statusCode}");
       print("rep er: ${response.body}");
       Get.back();
-      Get.snackbar("Erreur", "Mise Ã  jour non effectuÃ©e");
+      Get.snackbar("Erreur", "Mise à jour non effectuée");
     }
   }
 
@@ -130,14 +130,14 @@ class SecretariatController extends GetxController with StateMixin<List> {
     if (response.isOk) {
       Get.back();
       allSecretariats();
-      Get.snackbar("Succes", "Enregistrement effectuÃ©");
+      Get.snackbar("Succès", "Enregistrement effectué");
     } else {
       print("saveFull status: ${response.statusCode}");
       print("saveFull body: ${response.body}");
       print("saveFull bodyString: ${response.bodyString}");
       print("saveFull headers: ${response.headers}");
       Get.back();
-      Get.snackbar("Erreur", "Enregistrement non effectuÃ©");
+      Get.snackbar("Erreur", "Enregistrement non effectué");
     }
   }
 
@@ -178,14 +178,14 @@ class SecretariatController extends GetxController with StateMixin<List> {
     if (response.isOk) {
       Get.back();
       allSecretariats();
-      Get.snackbar("Succes", "Mise Ã  jour effectuÃ©e");
+      Get.snackbar("Succès", "Mise à jour effectuée");
     } else {
       print("updateFull status: ${response.statusCode}");
       print("updateFull body: ${response.body}");
       print("updateFull bodyString: ${response.bodyString}");
       print("updateFull headers: ${response.headers}");
       Get.back();
-      Get.snackbar("Erreur", "Mise Ã  jour non effectuÃ©e");
+      Get.snackbar("Erreur", "Mise à jour non effectuée");
     }
   }
 

@@ -1,5 +1,5 @@
-name: epst_windows_app
-description: A new Flutter project.
+name: educ_app_admin
+description: Application Flutter de gestion et d'administration scolaire.
 
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -64,14 +64,14 @@ dependencies:
   video_player_win: ^3.2.0
 
 msix_config:
-  display_name: Epst app
+  display_name: Educ App Admin
   publisher_display_name: EcoSys RDC
-  identity_name: EcoSys.suite.epst
+  identity_name: EcoSys.suite.educappadmin
   install_certificate: false
   msix_version: 1.0.0.0
-  execution_alias: Epst app
+  execution_alias: educ-app-admin
   publish_folder_path: C:\Users\Public
-  logo_path: C:\Users\Mwant Jet\Documents\flutter_projets\epst_app\assets\EPST APP.PNG
+  logo_path: assets/educ_app_admin_logo.svg
   capabilities: internetClient
 
 dev_dependencies:

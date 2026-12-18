@@ -2,24 +2,15 @@ import 'dart:async';
 //import 'package:desktop_window/desktop_window.dart';
 //import 'package:dart_vlc/dart_vlc.dart';
 import 'package:desktop_window/desktop_window.dart';
-import 'package:epst_windows_app/pages/controllers/plainte_controller.dart';
-import 'package:epst_windows_app/pages/formation_distante/inspecteur_cours_provider.dart';
-import 'package:epst_windows_app/pages/ministre/ministre_controller.dart';
-import 'package:epst_windows_app/pages/mutuelle/mutuelle_controller.dart';
-import 'package:epst_windows_app/splash.dart';
+import 'package:educ_app_admin/pages/formation_distante/inspecteur_cours_provider.dart';
+import 'package:educ_app_admin/splash.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:path_provider_windows/path_provider_windows.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_quill/flutter_quill.dart' as t;
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'pages/accueil.dart';
-import 'pages/cours/cours_controller.dart';
-import 'pages/load_mag/update_controller.dart';
-import 'pages/login.dart';
-import 'pages/mutuelle/mutuelle_controller.dart';
 import 'utils/theme.dart';
-import 'video_test.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 String? tempDirectory = 'Unknown';
@@ -45,7 +36,7 @@ void main() {
   //testWindowFunctions();
   //
   runApp(
-    Epst(
+    EducAppAdmin(
       //vue: VideoTest(),
       vue: Splash(),
     ),
@@ -88,10 +79,10 @@ Future testWindowFunctions() async {
   await DesktopWindow.setFullScreen(false);
 }
 
-class Epst extends StatelessWidget {
+class EducAppAdmin extends StatelessWidget {
   //
 
-  Epst({this.vue});
+  EducAppAdmin({this.vue});
 
   Widget? vue;
 
@@ -103,7 +94,7 @@ class Epst extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => InspecteurCoursProvider()),
       ],
       child: GetMaterialApp(
-        title: 'EPST APP',
+        title: 'Educ App Admin',
         navigatorKey: navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: ThemeClass.lightTheme,

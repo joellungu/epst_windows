@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
-import 'package:epst_windows_app/pages/chat/Conversation.dart';
-import 'package:epst_windows_app/pages/chat/Message.dart';
-import 'package:epst_windows_app/pages/chat/SendMessageRequest.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
+import 'package:educ_app_admin/pages/chat/Conversation.dart';
+import 'package:educ_app_admin/pages/chat/Message.dart';
+import 'package:educ_app_admin/pages/chat/SendMessageRequest.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
 
 class ApiService {
   static String baseUrl = Connexion.lien; // 'http://192.168.1.68:8080';

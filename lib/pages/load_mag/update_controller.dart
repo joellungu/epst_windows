@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:epst_windows_app/utils/utils.dart';
+import 'package:educ_app_admin/utils/utils.dart';
 import 'package:get/get.dart';
 
 class UpdateController extends GetxController {

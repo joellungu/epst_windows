@@ -1,4 +1,4 @@
-import 'package:epst_windows_app/pages/cours/cours_categorie_controller.dart';
+import 'package:educ_app_admin/pages/cours/cours_categorie_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'nouveau_cours.dart';
@@ -192,12 +192,11 @@ class CoursCategorie extends GetView<CoursCategorieController> {
                                   IconButton(
                                     tooltip: "Supprimer",
                                     onPressed: () async {
-                                      controller.deleteCours(
-                                        {
-                                          "id": cours['id'],
-                                          "cls": classe['cls'],
-                                          "categorie": classe['categorie'],
-                                        },
+                                      await controller.deleteCours(
+                                        cours,
+                                        idClasse:
+                                            classe['id']?.toString() ?? "0",
+                                        typeFormation: typeFormation,
                                       );
                                     },
                                     icon: Icon(

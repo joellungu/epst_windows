@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'package:epst_windows_app/pages/chat/ApiService.dart';
-import 'package:epst_windows_app/pages/chat/Conversation.dart';
-import 'package:epst_windows_app/pages/chat/Message.dart';
-import 'package:epst_windows_app/pages/chat/MessageBubble.dart';
-import 'package:epst_windows_app/pages/chat/SendMessageRequest.dart'
+import 'package:educ_app_admin/pages/chat/ApiService.dart';
+import 'package:educ_app_admin/pages/chat/Conversation.dart';
+import 'package:educ_app_admin/pages/chat/Message.dart';
+import 'package:educ_app_admin/pages/chat/MessageBubble.dart';
+import 'package:educ_app_admin/pages/chat/SendMessageRequest.dart'
     hide MessageType;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';

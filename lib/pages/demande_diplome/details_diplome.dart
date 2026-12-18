@@ -1,6 +1,6 @@
-import 'package:epst_windows_app/pages/demande_documents/demande_documents_controller.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
-import 'package:epst_windows_app/utils/requette.dart';
+import 'package:educ_app_admin/pages/demande_documents/demande_documents_controller.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/utils/requette.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -95,7 +95,7 @@ class DetailsDiplome extends StatelessWidget {
                                     child: Column(
                                       children: [
                                         v['valider'] == 1
-                                            ? const Column(
+                                            ? Column(
                                                 children: [
                                                   Align(
                                                     alignment:
@@ -394,7 +394,7 @@ class DetailsDiplome extends StatelessWidget {
                                     child: Column(
                                       children: [
                                         v['valider'] == 1
-                                            ? const Column(
+                                            ? Column(
                                                 children: [
                                                   Align(
                                                     alignment:

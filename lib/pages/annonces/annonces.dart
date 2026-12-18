@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:dio/dio.dart';
 import 'dart:typed_data';
-import 'package:epst_windows_app/utils/connexion.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';

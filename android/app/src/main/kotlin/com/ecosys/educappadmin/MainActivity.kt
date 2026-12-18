@@ -1,4 +1,4 @@
-package com.example.epst_windows_app
+package com.ecosys.educappadmin
 
 import io.flutter.embedding.android.FlutterActivity
 

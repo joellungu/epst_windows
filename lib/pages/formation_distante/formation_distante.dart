@@ -1,9 +1,9 @@
-import 'package:epst_windows_app/pages/formation_distante/InspecteurCoursScreen.dart';
-import 'package:epst_windows_app/pages/formation_distante/details_inspecteur.dart';
-import 'package:epst_windows_app/pages/formation_distante/horaires_admin.dart';
-import 'package:epst_windows_app/pages/formation_distante/inspecteur_cours_service.dart';
-import 'package:epst_windows_app/utils/connexion.dart';
-import 'package:epst_windows_app/utils/requette.dart';
+import 'package:educ_app_admin/pages/formation_distante/InspecteurCoursScreen.dart';
+import 'package:educ_app_admin/pages/formation_distante/details_inspecteur.dart';
+import 'package:educ_app_admin/pages/formation_distante/horaires_admin.dart';
+import 'package:educ_app_admin/pages/formation_distante/inspecteur_cours_service.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/utils/requette.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

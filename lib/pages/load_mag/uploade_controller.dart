@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:epst_windows_app/utils/connexion.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:get/get.dart';
 
 class SendFileController extends GetxController {

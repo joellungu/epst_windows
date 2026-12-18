@@ -1,4 +1,4 @@
-import 'package:epst_windows_app/pages/chat/Message.dart';
+import 'package:educ_app_admin/pages/chat/Message.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 

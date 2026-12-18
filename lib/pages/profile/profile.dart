@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:epst_windows_app/utils/connexion.dart';
-import 'package:epst_windows_app/utils/roles.dart';
+import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/utils/roles.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 

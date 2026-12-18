@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:epst_windows_app/pages/plainte/plainte.dart';
+import 'package:educ_app_admin/pages/plainte/plainte.dart';
 import 'package:http/http.dart' as http;
 
 class Connexion {
@@ -433,6 +433,28 @@ class Connexion {
       print("rep:: ${response.body}");
       return [];
     }
+  }
+
+  //____________________________________
+  static Future<List<Map<String, dynamic>>> liste_toutes_plaintes() async {
+    List<Map<String, dynamic>> liste = [];
+    try {
+      var url = Uri.parse("${lien}plainte/all");
+      var response = await http.get(url);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final dynamic decoded = json.decode(utf8.decode(response.bodyBytes));
+        if (decoded is List) {
+          for (final element in decoded) {
+            if (element is Map) {
+              liste.add(Map<String, dynamic>.from(element));
+            }
+          }
+        }
+      }
+    } catch (e) {
+      print("Erreur liste plaintes: $e");
+    }
+    return liste;
   }
 
   //____________________________________

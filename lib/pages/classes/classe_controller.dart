@@ -1,4 +1,4 @@
-import 'package:epst_windows_app/utils/requette.dart';
+import 'package:educ_app_admin/utils/requette.dart';
 import 'package:get/get_connect/http/src/response/response.dart';
 import 'package:get/get_state_manager/src/simple/get_controllers.dart';
 import 'package:http/http.dart' hide Response;
@@ -38,11 +38,11 @@ class ClasseController extends GetxController {
       'classes/search?niveau=$niveau&cycle=$cycle${section != null ? '&section=$section' : ''}',
     );
     if (response.isOk) {
-      print('Classes r�cup�r�es avec succ�s');
+      print('Classes récupérées avec succès');
       return response.body;
     } else {
       print(
-        'Erreur lors de la r�cup�ration des classes: ${response.statusText}',
+        'Erreur lors de la récupération des classes: ${response.statusText}',
       );
       return Future.value([]);
     }
@@ -79,7 +79,7 @@ class ClasseController extends GetxController {
     );
     if (response.isOk) {
       getClasses();
-      print('Classe ajout�e avec succ�s');
+      print('Classe ajoutée avec succès');
       return Future.value({'success': true, 'data': response.body});
     } else {
       print("Erreur lors de l'ajout de la classe: ${response.statusText}");
