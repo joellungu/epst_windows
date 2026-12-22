@@ -1,14 +1,22 @@
 import 'package:educ_app_admin/pages/plainte/details.dart';
+import 'package:educ_app_admin/pages/plainte/mgp_report_pdf.dart';
+import 'package:educ_app_admin/pages/plainte/mgp_stats.dart';
 import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/utils/roles.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 class Plainte extends StatefulWidget {
   static Widget? details;
   static late State plainteState;
 
-  int? role;
+  final int role;
+  final Map<String, dynamic>? user;
+  final bool adminMode;
 
-  Plainte(this.role, {Key? key}) : super(key: key);
+  Plainte(dynamic role, {Key? key, this.user, this.adminMode = false})
+      : role = roleIndex(role),
+        super(key: key);
 
   @override
   State<StatefulWidget> createState() {
@@ -18,10 +26,16 @@ class Plainte extends StatefulWidget {
 
 class _Plainte extends State<Plainte> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _statsScrollController = ScrollController();
 
   List<Map<String, dynamic>> _plaintes = [];
+  List<Map<String, dynamic>> _allPlaintes = [];
+  List<Map<String, dynamic>> _actions = [];
   bool _loading = true;
+  bool _generatingReport = false;
   String? _error;
+  int _selectedMonth = DateTime.now().month;
+  int _selectedYear = DateTime.now().year;
 
   String _thematiqueFilter = '';
   String _statutFilter = '';
@@ -29,6 +43,10 @@ class _Plainte extends State<Plainte> {
   String _provinceEducationFilter = '';
 
   dynamic _selectedId;
+
+  /// En mode orientation, la vue se comporte toujours comme le profil
+  /// MGP-utilisateur (droits limites), meme si le compte connecte est admin.
+  int get _roleVue => widget.adminMode ? widget.role : 2;
 
   @override
   void initState() {
@@ -40,14 +58,18 @@ class _Plainte extends State<Plainte> {
   @override
   void dispose() {
     _searchController.dispose();
+    _statsScrollController.dispose();
     super.dispose();
   }
 
   bool _estAutorisee(Map<String, dynamic> plainte) {
     final statut = plainteInt(plainte['id_statut']);
-    final role = widget.role;
+    final role = _roleVue;
     if (role == 0) return true;
     if (role == 2) {
+      // Les plaintes VBG sont transmises directement par e-mail au point focal
+      // et ne passent pas par les agents de premier ordre.
+      if (mgpEstVbg(plainte)) return false;
       return statut == 0 || statut == 2 || statut == 3;
     }
     if (role == 3) {
@@ -57,7 +79,7 @@ class _Plainte extends State<Plainte> {
   }
 
   List<int> _statutsDisponiblesPourRole() {
-    final role = widget.role;
+    final role = _roleVue;
     if (role == 0) return [0, 1, 2, 3];
     if (role == 2) return [0, 2, 3];
     if (role == 3) return [1, 2];
@@ -73,7 +95,19 @@ class _Plainte extends State<Plainte> {
     }
 
     try {
-      final all = await Connexion.liste_toutes_plaintes();
+      final results = await Future.wait<dynamic>([
+        Connexion.liste_toutes_plaintes(),
+        Connexion.liste_actions_plainte(),
+        Connexion.liste_thematiques_plainte(),
+      ]);
+      final all = results[0] as List<Map<String, dynamic>>;
+      final actions = results[1] as List<Map<String, dynamic>>;
+      final themes = results[2] as List<String>;
+      if (themes.isNotEmpty) {
+        mgpThematiques
+          ..clear()
+          ..addAll(themes);
+      }
       final filtered = all.where(_estAutorisee).toList();
       filtered.sort((a, b) {
         final da = plainteText(a, ['date']);
@@ -83,6 +117,8 @@ class _Plainte extends State<Plainte> {
 
       if (!mounted) return;
       setState(() {
+        _allPlaintes = all;
+        _actions = actions;
         _plaintes = filtered;
         _loading = false;
         _error = null;
@@ -110,44 +146,100 @@ class _Plainte extends State<Plainte> {
     return null;
   }
 
-  List<Map<String, dynamic>> _filteredPlaintes() {
+  bool _correspondAuxFiltres(Map<String, dynamic> plainte) {
     final query = _searchController.text.trim().toLowerCase();
-    return _plaintes.where((plainte) {
-      final statut = plainteInt(plainte['id_statut']);
-      final thematique = mgpThematiqueLabel(plainte['id_tiquet']);
+    final statut = plainteInt(plainte['id_statut']);
+    final thematique = mgpThematiqueLabel(plainte['id_tiquet']);
 
-      if (_thematiqueFilter.isNotEmpty && thematique != _thematiqueFilter) {
-        return false;
-      }
-      if (_statutFilter.isNotEmpty && '$statut' != _statutFilter) {
-        return false;
-      }
-      if (_provinceFilter.isNotEmpty &&
-          plainteText(plainte, ['province']).toLowerCase() !=
-              _provinceFilter.toLowerCase()) {
-        return false;
-      }
-      if (_provinceEducationFilter.isNotEmpty &&
-          plainteText(plainte, ['province_education']).toLowerCase() !=
-              _provinceEducationFilter.toLowerCase()) {
-        return false;
-      }
+    if (_thematiqueFilter.isNotEmpty && thematique != _thematiqueFilter) {
+      return false;
+    }
+    if (_statutFilter.isNotEmpty && '$statut' != _statutFilter) {
+      return false;
+    }
+    if (_provinceFilter.isNotEmpty &&
+        plainteText(plainte, ['province']).toLowerCase() !=
+            _provinceFilter.toLowerCase()) {
+      return false;
+    }
+    if (_provinceEducationFilter.isNotEmpty &&
+        plainteText(plainte, ['province_education']).toLowerCase() !=
+            _provinceEducationFilter.toLowerCase()) {
+      return false;
+    }
 
-      if (query.isEmpty) return true;
-      final haystack = [
-        plainteFullName(plainte),
-        plainteText(plainte, ['envoyeur']),
-        plainteText(plainte, ['telephone']),
-        plainteText(plainte, ['email']),
-        plainteText(plainte, ['reference']),
-        plainteText(plainte, ['etablissement']),
-        plainteText(plainte, ['profil']),
-        plainteText(plainte, ['province']),
-        plainteText(plainte, ['province_education']),
-        plainteText(plainte, ['message']),
-        thematique,
-      ].join(' ').toLowerCase();
-      return haystack.contains(query);
+    if (query.isEmpty) return true;
+    final haystack = [
+      plainteFullName(plainte),
+      plainteText(plainte, ['envoyeur']),
+      plainteText(plainte, ['telephone']),
+      plainteText(plainte, ['email']),
+      plainteText(plainte, ['reference']),
+      plainteText(plainte, ['etablissement']),
+      plainteText(plainte, ['profil']),
+      plainteText(plainte, ['province']),
+      plainteText(plainte, ['province_education']),
+      plainteText(plainte, ['message']),
+      thematique,
+    ].join(' ').toLowerCase();
+    return haystack.contains(query);
+  }
+
+  List<Map<String, dynamic>> _filteredPlaintes() {
+    return _plaintes.where(_correspondAuxFiltres).toList();
+  }
+
+  bool get _aDesFiltresActifs =>
+      _thematiqueFilter.isNotEmpty ||
+      _statutFilter.isNotEmpty ||
+      _provinceFilter.isNotEmpty ||
+      _provinceEducationFilter.isNotEmpty ||
+      _searchController.text.trim().isNotEmpty;
+
+  String _descriptionFiltresActifs() {
+    final filtres = <String>[];
+    final recherche = _searchController.text.trim();
+    if (recherche.isNotEmpty) filtres.add('Recherche : "$recherche"');
+    if (_thematiqueFilter.isNotEmpty) {
+      filtres.add('Thématique : $_thematiqueFilter');
+    }
+    if (_statutFilter.isNotEmpty) {
+      final statut = int.tryParse(_statutFilter);
+      filtres.add(
+        'Statut : ${statut == null ? _statutFilter : mgpStatusLabel(statut)}',
+      );
+    }
+    if (_provinceFilter.isNotEmpty) {
+      filtres.add('Province : $_provinceFilter');
+    }
+    if (_provinceEducationFilter.isNotEmpty) {
+      filtres.add('Province éducationnelle : $_provinceEducationFilter');
+    }
+    if (filtres.isEmpty) return 'Aucun filtre (toutes les plaintes)';
+    return filtres.join(' • ');
+  }
+
+  List<Map<String, dynamic>> _plaintesPourRapport() {
+    return _allPlaintes.where(_correspondAuxFiltres).toList();
+  }
+
+  List<Map<String, dynamic>> _actionsPourRapport(
+    List<Map<String, dynamic>> plaintesFiltrees,
+  ) {
+    if (!_aDesFiltresActifs) return _actionsEffectives;
+    final references = <String>{};
+    final ids = <String>{};
+    for (final plainte in plaintesFiltrees) {
+      final reference = plainteText(plainte, ['reference']);
+      if (reference.isNotEmpty) references.add(reference);
+      if (plainte['id'] != null) ids.add('${plainte['id']}');
+    }
+    return _actionsEffectives.where((action) {
+      final reference = '${action['reference'] ?? ''}'.trim();
+      final plainteId = '${action['plainteId'] ?? ''}'.trim();
+      if (reference.isNotEmpty && references.contains(reference)) return true;
+      if (plainteId.isNotEmpty && ids.contains(plainteId)) return true;
+      return false;
     }).toList();
   }
 
@@ -171,19 +263,364 @@ class _Plainte extends State<Plainte> {
     });
   }
 
+  String get _currentAgentName {
+    final user = widget.user;
+    if (user == null) return '';
+    final parts = [
+      plainteText(user, ['nom']),
+      plainteText(user, ['postnom']),
+      plainteText(user, ['prenom']),
+    ].where((value) => value.isNotEmpty).toList();
+    if (parts.isNotEmpty) return parts.join(' ');
+    return plainteText(user, ['matricule']);
+  }
+
+  String get _currentAgentMatricule {
+    final user = widget.user;
+    if (user == null) return '';
+    return plainteText(user, ['matricule']);
+  }
+
+  /// Journal des actions. Si le serveur n'expose pas encore /plainte/actions,
+  /// on reconstitue des statistiques a partir des plaintes et de leurs statuts
+  /// pour que les graphiques restent alimentes et reagissent au mois choisi.
+  List<Map<String, dynamic>> get _actionsEffectives {
+    if (_actions.isNotEmpty) return _actions;
+    final result = <Map<String, dynamic>>[];
+    for (final plainte in _allPlaintes) {
+      final id = plainte['id'];
+      final reference = plainteText(plainte, ['reference']);
+      final thematique = plainteText(plainte, ['id_tiquet']);
+      final date = plainteText(plainte, ['date']);
+      final statut = plainteInt(plainte['id_statut']);
+      final auteur = plainteFullName(plainte);
+      Map<String, dynamic> baseAction(String action, String auteurAction,
+          int role, String note) {
+        return {
+          'plainteId': id,
+          'reference': reference,
+          'thematique': thematique,
+          'action': action,
+          'statutAvant': statut,
+          'statutApres': statut,
+          'auteur': auteurAction,
+          'auteurMatricule': '',
+          'roleAuteur': role,
+          'date': date,
+          'note': note,
+        };
+      }
+
+      final estVbg = mgpEstVbg(plainte);
+      result.add(baseAction('creation', auteur, 99, ''));
+      if (estVbg) {
+        result.add(baseAction(
+          'transmission_vbg',
+          'Système (e-mail direct VBG)',
+          99,
+          '',
+        ));
+      } else if (statut == 1) {
+        result.add(baseAction('envoyer_admin', 'Agent MGP', 2, ''));
+      } else if (statut == 2) {
+        result.add(baseAction('traitement', 'Superviseur MGP', 3, ''));
+      } else if (statut == 3) {
+        result.add(baseAction('classement', 'Agent MGP', 2, ''));
+      }
+    }
+    return result;
+  }
+
+  bool _actionDansMois(Map<String, dynamic> action) {
+    final date = mgpParseDate(action['date']);
+    return date != null &&
+        date.year == _selectedYear &&
+        date.month == _selectedMonth;
+  }
+
+  List<Map<String, dynamic>> _actionsPourStats() {
+    final bool afficherEquipe =
+        widget.adminMode && (widget.role == 0 || widget.role == 3);
+    return _actionsEffectives.where((action) {
+      final code = '${action['action'] ?? ''}'.trim();
+      if (code.isEmpty || code == 'creation') return false;
+      if (!_actionDansMois(action)) return false;
+      if (afficherEquipe) return true;
+      // MGP orientation : uniquement les actions du profil connecte.
+      final matricule = '${action['auteurMatricule'] ?? ''}'.trim();
+      final auteur = '${action['auteur'] ?? ''}'.trim().toLowerCase();
+      final matriculeCorrespond = _currentAgentMatricule.isNotEmpty &&
+          matricule == _currentAgentMatricule;
+      final auteurCorrespond = _currentAgentName.isNotEmpty &&
+          auteur == _currentAgentName.trim().toLowerCase();
+      return matriculeCorrespond || auteurCorrespond;
+    }).toList();
+  }
+
+  Widget _buildReportControls() {
+    final anneeActuelle = DateTime.now().year;
+    final annees = <int>[
+      for (var a = anneeActuelle - 5; a <= anneeActuelle + 1; a++) a,
+    ];
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: _selectedMonth,
+              isDense: true,
+              items: List.generate(12, (index) {
+                return DropdownMenuItem<int>(
+                  value: index + 1,
+                  child: Text(
+                    mgpMoisNoms[index],
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                );
+              }),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _selectedMonth = value);
+              },
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: _selectedYear,
+              isDense: true,
+              items: annees
+                  .map((annee) => DropdownMenuItem<int>(
+                        value: annee,
+                        child: Text(
+                          '$annee',
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ))
+                  .toList(),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _selectedYear = value);
+              },
+            ),
+          ),
+        ),
+        ElevatedButton.icon(
+          onPressed: _generatingReport ? null : _genererRapportMensuel,
+          icon: _generatingReport
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.picture_as_pdf_outlined, size: 18),
+          label: Text(
+            _generatingReport ? "Génération..." : "Rapport PDF",
+            style: const TextStyle(fontSize: 12.5),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.red.shade700,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _ajouterThematique() async {
+    if (!(widget.adminMode && (widget.role == 0 || widget.role == 3))) return;
+    final controller = TextEditingController();
+    final libelle = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text("Nouvelle thématique de plainte"),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: "Libellé de la thématique",
+              hintText: "Ex. : Harcèlement scolaire",
+              border: OutlineInputBorder(),
+            ),
+            onSubmitted: (value) =>
+                Navigator.of(dialogContext).pop(value.trim()),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("Annuler"),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.of(dialogContext)
+                  .pop(controller.text.trim()),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text("Ajouter"),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+    if (libelle == null || libelle.isEmpty) return;
+    final code = await Connexion.ajouter_thematique_plainte(libelle);
+    if (!mounted) return;
+    if (code == 200 || code == 201) {
+      await _loadPlaintes(showLoading: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Thématique ajoutée : $libelle"),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } else if (code == 409) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Cette thématique existe déjà."),
+          backgroundColor: Colors.orange,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Impossible d'ajouter la thématique (code $code)."),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _genererRapportMensuel() async {
+    if (!widget.adminMode || !(widget.role == 0 || widget.role == 3)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Seuls les superviseurs MGP peuvent générer le rapport."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    setState(() => _generatingReport = true);
+    try {
+      final generePar = _currentAgentName.isNotEmpty
+          ? _currentAgentName
+          : 'Superviseur MGP';
+      final plaintesRapport = _plaintesPourRapport();
+      final actionsRapport = _actionsPourRapport(plaintesRapport);
+      final bytes = await buildMgpMonthlyReportPdf(
+        year: _selectedYear,
+        month: _selectedMonth,
+        actions: actionsRapport,
+        plaintes: plaintesRapport,
+        generePar: generePar,
+        filtres: _descriptionFiltresActifs(),
+      );
+      final mois = _selectedMonth.toString().padLeft(2, '0');
+      final chemin = await FilePicker.platform.saveFile(
+        dialogTitle: "Enregistrer le rapport mensuel MGP",
+        fileName: "rapport_mgp_${_selectedYear}_$mois.pdf",
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+        bytes: bytes,
+      );
+      if (!mounted) return;
+      if (chemin != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Rapport PDF enregistré : $chemin"),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Erreur lors de la génération du rapport : $e"),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _generatingReport = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     Plainte.plainteState = this;
+    final actionsStats = _actionsPourStats();
+    final estAdmin = widget.adminMode && (widget.role == 0 || widget.role == 3);
     return Scaffold(
-      body: Row(
-        children: [
-          SizedBox(
-            width: 360,
-            child: _buildListPane(),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: _buildDetailsPane()),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final double listWidth =
+              constraints.maxWidth < 1250 ? 320.0 : 360.0;
+          final double statsWidth =
+              (constraints.maxWidth * 0.32).clamp(340.0, 460.0).toDouble();
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: listWidth,
+                child: _buildListPane(),
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: _buildDetailsPane()),
+              const VerticalDivider(width: 1),
+              SizedBox(
+                width: statsWidth,
+                child: Container(
+                  color: const Color(0xFFF7F9FC),
+                  child: Scrollbar(
+                    controller: _statsScrollController,
+                    thumbVisibility: true,
+                    interactive: true,
+                    child: SingleChildScrollView(
+                      controller: _statsScrollController,
+                      primary: false,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: MgpStatsPanel(
+                        key: ValueKey(
+                          'mgp-stats-$_selectedYear-$_selectedMonth-${widget.adminMode}-$_roleVue',
+                        ),
+                        title: widget.adminMode
+                            ? "Statistiques de l'équipe MGP"
+                            : "Mes statistiques d'activité",
+                        subtitle:
+                            "Mois de ${mgpMoisNoms[_selectedMonth - 1]} $_selectedYear • ${actionsStats.length} action(s)",
+                        actions: actionsStats,
+                        showAgents: widget.adminMode,
+                        actionWidget: estAdmin ? _buildReportControls() : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -207,13 +644,28 @@ class _Plainte extends State<Plainte> {
             padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
             child: Row(
               children: [
-                const Expanded(
-                  child: Text(
-                    "MGP - Plaintes",
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.adminMode
+                            ? "Superviseur MGP – Plaintes"
+                            : "MGP – Orientation",
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (widget.adminMode)
+                        Text(
+                          "Plaintes transmises par les agents de premier ordre",
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 IconButton(
@@ -224,6 +676,18 @@ class _Plainte extends State<Plainte> {
               ],
             ),
           ),
+          if (widget.adminMode && (widget.role == 0 || widget.role == 3))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _ajouterThematique,
+                  icon: const Icon(Icons.playlist_add, size: 18),
+                  label: const Text("Ajouter une thématique"),
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: TextField(
@@ -411,6 +875,28 @@ class _Plainte extends State<Plainte> {
                         ),
                       ),
                     ],
+                    if (mgpEstVbg(plainte)) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.red.shade200),
+                        ),
+                        child: Text(
+                          "VBG • transmission directe par e-mail",
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.red.shade800,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -439,7 +925,8 @@ class _Plainte extends State<Plainte> {
       child: Details(
         plainte,
         key: ValueKey('${plainte['id']}'),
-        role: widget.role,
+        role: _roleVue,
+        user: widget.user,
         onUpdated: () => _loadPlaintes(showLoading: false),
         state: this,
       ),

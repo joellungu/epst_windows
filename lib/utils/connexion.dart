@@ -458,6 +458,121 @@ class Connexion {
   }
 
   //____________________________________
+  static Future<List<Map<String, dynamic>>> liste_actions_plainte() async {
+    List<Map<String, dynamic>> liste = [];
+    try {
+      var url = Uri.parse("${lien}plainte/actions");
+      var response = await http.get(url);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final dynamic decoded = json.decode(utf8.decode(response.bodyBytes));
+        if (decoded is List) {
+          for (final element in decoded) {
+            if (element is Map) {
+              liste.add(Map<String, dynamic>.from(element));
+            }
+          }
+        }
+      }
+    } catch (e) {
+      print("Erreur actions plaintes: $e");
+    }
+    return liste;
+  }
+
+  //____________________________________
+  static Future<int> actionPlainte(Map<String, dynamic> payload) async {
+    var url = Uri.parse("${lien}plainte/action");
+    var response = await http.post(
+      url,
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: json.encode(payload),
+    );
+    return response.statusCode;
+  }
+
+  //____________________________________
+  static Future<List<String>> liste_thematiques_plainte() async {
+    List<String> liste = [];
+    try {
+      var url = Uri.parse("${lien}plainte/thematiques");
+      var response = await http.get(url);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final dynamic decoded = json.decode(utf8.decode(response.bodyBytes));
+        if (decoded is List) {
+          for (final element in decoded) {
+            final libelle = '$element'.trim();
+            if (libelle.isNotEmpty) liste.add(libelle);
+          }
+        }
+      }
+    } catch (e) {
+      print("Erreur thematiques plaintes: $e");
+    }
+    return liste;
+  }
+
+  //____________________________________
+  static Future<int> ajouter_thematique_plainte(String libelle) async {
+    try {
+      var url = Uri.parse("${lien}plainte/thematiques");
+      var response = await http.post(
+        url,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: json.encode({"libelle": libelle}),
+      );
+      return response.statusCode;
+    } catch (e) {
+      print("Erreur ajout thematique: $e");
+      return 0;
+    }
+  }
+
+  //____________________________________
+  static Future<List<Map<String, dynamic>>> liste_tarifs_documents() async {
+    List<Map<String, dynamic>> liste = [];
+    try {
+      var url = Uri.parse("${lien}documentscolaire/tarifs");
+      var response = await http.get(url);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final dynamic decoded = json.decode(utf8.decode(response.bodyBytes));
+        if (decoded is List) {
+          for (final element in decoded) {
+            if (element is Map) {
+              liste.add(Map<String, dynamic>.from(element));
+            }
+          }
+        }
+      }
+    } catch (e) {
+      print("Erreur tarifs documents: $e");
+    }
+    return liste;
+  }
+
+  //____________________________________
+  static Future<bool> enregistrer_tarifs_documents(
+      List<Map<String, dynamic>> tarifs) async {
+    try {
+      var url = Uri.parse("${lien}documentscolaire/tarifs");
+      var response = await http.put(
+        url,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: json.encode(tarifs),
+      );
+      return response.statusCode == 200 || response.statusCode == 201;
+    } catch (e) {
+      print("Erreur enregistrement tarifs: $e");
+      return false;
+    }
+  }
+
+  //____________________________________
   static Future<List<Map<String, dynamic>>> liste_plainteRec(
       String reference) async {
     List<Map<String, dynamic>> liste = [];
@@ -487,20 +602,34 @@ class Connexion {
     //
     var url = Uri.parse(lien + "piecejointe/all/$piecejointe_id");
     var response = await http.get(url);
-    //
-    print("(((((((((((())))))): $piecejointe_id");
-    print("(((((((((((())))))): ${response.body}");
-    //
+    if (response.statusCode != 200) {
+      print("piecejointe/all/$piecejointe_id -> ${response.statusCode}");
+      return liste;
+    }
     try {
-      List rep_liste = json.decode(response.body);
-      //print(rep_liste);
-      rep_liste.forEach((element) {
-        Map<String, dynamic> e = element;
-        print("________0000000 les plaintes: ${e['piecejointe_id']}");
+      final dynamic decoded = json.decode(response.body);
+      if (decoded is! List) return liste;
+      for (final element in decoded) {
+        if (element is! Map) continue;
+        final e = Map<String, dynamic>.from(element);
+        // L'API renvoie une URL (pas les octets) pour eviter les reponses lourdes.
+        e.remove('donne');
+        var pieceUrl = '${e['url'] ?? ''}'.trim();
+        if (pieceUrl.isEmpty && e['id'] != null) {
+          final type = '${e['type'] ?? 'bin'}';
+          pieceUrl = "${lien}piecejointe/${e['id']}.$type";
+        }
+        if (pieceUrl.isNotEmpty) {
+          if (!pieceUrl.startsWith('http://') &&
+              !pieceUrl.startsWith('https://')) {
+            pieceUrl = lien + pieceUrl.replaceFirst(RegExp(r'^/+'), '');
+          }
+          e['url'] = pieceUrl;
+        }
         liste.add(e);
-      });
+      }
     } catch (e) {
-      print("erreur: $e");
+      print("erreur piecejointe: $e");
     }
 
     return liste;

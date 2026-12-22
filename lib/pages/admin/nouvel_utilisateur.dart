@@ -603,7 +603,10 @@ class _NouvelUtilisateur extends State<NouvelUtilisateur> {
                             (index) {
                               return DropdownMenuItem(
                                 value: index,
-                                child: Text(listeRole[index]),
+                                child: Text(
+                                  "${listeRole[index]} (code $index)",
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               );
                             },
                           ),

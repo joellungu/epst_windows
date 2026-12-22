@@ -252,7 +252,7 @@ class _ListUtilisateur extends State<ListUtilisateur> {
                       return DropdownMenuItem<int?>(
                         value: i,
                         child: Text(
-                          listeRoles[i],
+                          "${listeRoles[i]} (code $i)",
                           overflow: TextOverflow.ellipsis,
                         ),
                       );
@@ -613,7 +613,7 @@ class _ListUtilisateur extends State<ListUtilisateur> {
                 child: _champ("Adresse", "${e["adresse"] ?? ''}"),
               ),
               Expanded(
-                child: _champ("Rôle", roleLabel(r)),
+                child: _champ("Rôle", roleLabelAvecCode(r)),
               ),
               Expanded(
                 child: _champ("Matricule", "${e["matricule"] ?? ''}"),

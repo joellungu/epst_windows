@@ -3,12 +3,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:educ_app_admin/main.dart';
+import 'package:educ_app_admin/pages/plainte/mgp_stats.dart';
 import 'package:educ_app_admin/utils/connexion.dart';
+import 'package:educ_app_admin/widgets/osm_map_preview.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:process_run/shell.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
-const List<String> mgpThematiques = [
+final List<String> mgpThematiques = <String>[
   "Gratuité de l'enseignement",
   "Violences basées sur le genre",
   "Diplôme d'état",
@@ -120,10 +124,19 @@ String _cleanText(dynamic value) {
   return text;
 }
 
+double? _plainteDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  if (value == null) return null;
+  final text = value.toString().trim().replaceAll(',', '.');
+  if (text.isEmpty) return null;
+  return double.tryParse(text);
+}
+
 class Details extends StatefulWidget {
   Map<String, dynamic> element = {};
   State? state;
   int? role;
+  Map<String, dynamic>? user;
   VoidCallback? onUpdated;
 
   Details(
@@ -131,6 +144,7 @@ class Details extends StatefulWidget {
     Key? key,
     this.state,
     this.role,
+    this.user,
     this.onUpdated,
   }) : super(key: key);
 
@@ -201,14 +215,48 @@ class _Details extends State<Details> {
     }
   }
 
+  String get _auteurAction {
+    final user = widget.user;
+    if (user != null) {
+      final parts = [
+        plainteText(user, ['nom']),
+        plainteText(user, ['postnom']),
+        plainteText(user, ['prenom']),
+      ].where((value) => value.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.join(' ');
+      final matricule = plainteText(user, ['matricule']);
+      if (matricule.isNotEmpty) return matricule;
+    }
+    return nomC;
+  }
+
+  String get _matriculeAction {
+    final user = widget.user;
+    if (user == null) return '';
+    return plainteText(user, ['matricule']);
+  }
+
   Future<void> _updateStatut(int status, {String? note}) async {
     if (_saving) return;
     setState(() => _saving = true);
 
     try {
-      final map = Map<String, dynamic>.from(widget.element);
-      map['id_statut'] = status;
-      final code = await Connexion.majPlainte(map);
+      final action = status == 1
+          ? 'envoyer_admin'
+          : status == 2
+              ? 'traitement'
+              : status == 3
+                  ? 'classement'
+                  : 'mise_a_jour';
+      final code = await Connexion.actionPlainte({
+        "id": widget.element['id'],
+        "statut": status,
+        "action": action,
+        "auteur": _auteurAction,
+        "matricule": _matriculeAction,
+        "role": widget.role ?? 0,
+        "note": note == null ? '' : note.trim(),
+      });
 
       if (code != 200 && code != 201) {
         if (mounted) {
@@ -220,14 +268,6 @@ class _Details extends State<Details> {
           );
         }
         return;
-      }
-
-      if (note != null && note.trim().isNotEmpty) {
-        await Connexion.saveNote({
-          "nom_admin": nomC,
-          "reference": "${widget.element['reference'] ?? ''}",
-          "note": note.trim(),
-        });
       }
 
       if (!mounted) return;
@@ -363,26 +403,13 @@ class _Details extends State<Details> {
         ),
         const SizedBox(height: 16),
         _InfoSection(
-          title: "Localisation",
-          child: _KeyValueGrid(values: [
-            _FieldValue("Province", plainteText(plainte, ['province'])),
-            _FieldValue(
-              "Province éducationnelle",
-              plainteText(plainte, ['province_education']),
-            ),
-            _FieldValue(
-              "Latitude",
-              plainteInt(plainte['latitude']) == 0
-                  ? ''
-                  : '${plainte['latitude']}',
-            ),
-            _FieldValue(
-              "Longitude",
-              plainteInt(plainte['longitude']) == 0
-                  ? ''
-                  : '${plainte['longitude']}',
-            ),
-          ]),
+          title: "Déposant de la plainte",
+          child: _KeyValueGrid(values: _deposantFields(plainte)),
+        ),
+        const SizedBox(height: 16),
+        _InfoSection(
+          title: "Géolocalisation",
+          child: _PlainteLocationCard(plainte: plainte),
         ),
         const SizedBox(height: 16),
         _InfoSection(
@@ -390,11 +417,54 @@ class _Details extends State<Details> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (mgpEstVbg(plainte))
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.mark_email_unread_outlined,
+                        size: 18,
+                        color: Colors.red.shade800,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          "Plainte VBG : transmission directe par e-mail au point focal, hors circuit des agents de premier ordre.",
+                          style: TextStyle(
+                            color: Colors.red.shade900,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               _KeyValueGrid(values: [
+                _FieldValue("Identifiant", '${plainte['id'] ?? ''}'),
                 _FieldValue("Thématique", thematique),
                 _FieldValue("Référence", reference),
                 _FieldValue("Date", date),
                 _FieldValue("Statut", mgpStatusLabel(statut)),
+                _FieldValue("Envoyeur", plainteText(plainte, ['envoyeur'])),
+                _FieldValue(
+                  "Destinateur",
+                  plainteText(plainte, ['destinateur']),
+                ),
+                _FieldValue(
+                  "Pièce jointe",
+                  plainteText(plainte, ['piecejointe_id']),
+                ),
               ]),
               const SizedBox(height: 12),
               Text(
@@ -435,6 +505,38 @@ class _Details extends State<Details> {
     );
   }
 
+  List<_FieldValue> _deposantFields(Map<String, dynamic> plainte) {
+    final type = plainteText(plainte, ['demandeurType']).toLowerCase();
+    final assiste = type == 'assiste' || type == 'assisté';
+    return [
+      _FieldValue(
+        "Mode de dépôt",
+        assiste
+            ? "Se fait assister"
+            : (type == 'lui_meme' ? "Lui-même" : "Lui-même (non précisé)"),
+      ),
+      if (assiste) ...[
+        _FieldValue("Nom de l'assistant", plainteText(plainte, ['assistantNom'])),
+        _FieldValue(
+          "Post-nom de l'assistant",
+          plainteText(plainte, ['assistantPostnom']),
+        ),
+        _FieldValue(
+          "Prénom de l'assistant",
+          plainteText(plainte, ['assistantPrenom']),
+        ),
+        _FieldValue(
+          "Téléphone de l'assistant",
+          plainteText(plainte, ['assistantTelephone']),
+        ),
+        _FieldValue(
+          "Affinité",
+          plainteText(plainte, ['assistantAffinite']),
+        ),
+      ],
+    ];
+  }
+
   Widget _buildPiecesSection() {
     if (_loadingPieces) {
       return const Padding(
@@ -452,7 +554,52 @@ class _Details extends State<Details> {
     return Column(
       children: _pieces.map((piece) {
         final type = '${piece['type'] ?? ''}';
-        final imageBytes = _isImage(type) ? _decodePiece(piece) : null;
+        final url = _pieceUrl(piece);
+        final isImage = _isImage(type);
+        final imageBytes = !isImage || url != null ? null : _decodePiece(piece);
+
+        if (url != null && isImage) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _showImageUrl(url),
+              child: Container(
+                height: 220,
+                width: double.infinity,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: Image.network(
+                  url,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const Center(child: CircularProgressIndicator());
+                  },
+                  errorBuilder: (context, error, stackTrace) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.broken_image_outlined,
+                        size: 40,
+                        color: Colors.grey.shade500,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        "Aperçu indisponible",
+                        style: TextStyle(color: Colors.grey.shade600),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
 
         if (imageBytes != null) {
           return Padding(
@@ -542,7 +689,7 @@ class _Details extends State<Details> {
                   foregroundColor: Colors.white,
                 ),
                 icon: const Icon(Icons.send_outlined),
-                label: const Text("Envoyer"),
+                label: const Text("Envoyer au superviseur MGP"),
               ),
             ],
           ),
@@ -580,6 +727,17 @@ class _Details extends State<Details> {
             label: const Text("Traiter la plainte"),
           ),
         ],
+        if (peutClasserEnvoyer && !peutTraiter)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              "Le profil MGP orientation peut uniquement classer la plainte ou l'envoyer au superviseur MGP.",
+              style: TextStyle(
+                color: Colors.grey.shade700,
+                fontSize: 12.5,
+              ),
+            ),
+          ),
         if (!peutClasserEnvoyer && !peutTraiter)
           Text(
             "Aucune action disponible pour votre rôle.",
@@ -621,6 +779,15 @@ class _Details extends State<Details> {
       'mpeg-2',
       'webm',
     ].contains(type.toLowerCase());
+  }
+
+  String? _pieceUrl(Map<String, dynamic> piece) {
+    final raw = '${piece['url'] ?? ''}'.trim();
+    if (raw.isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return raw;
+    }
+    return Connexion.lien + raw.replaceFirst(RegExp(r'^/+'), '');
   }
 
   Uint8List? _decodePiece(Map<String, dynamic> piece) {
@@ -678,8 +845,131 @@ class _Details extends State<Details> {
     );
   }
 
+  void _showImageUrl(String url) {
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          backgroundColor: Colors.black,
+          insetPadding: const EdgeInsets.all(24),
+          child: Stack(
+            children: [
+              InteractiveViewer(
+                minScale: 0.5,
+                maxScale: 4,
+                child: Center(
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (context, child, progress) {
+                      if (progress == null) return child;
+                      return const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      );
+                    },
+                    errorBuilder: (context, error, stackTrace) => const Center(
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: Colors.white70,
+                        size: 48,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openVideoUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      final controller = VideoPlayerController.networkUrl(uri);
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      await controller.play();
+      await showDialog<void>(
+        context: context,
+        builder: (context) {
+          return Dialog(
+            backgroundColor: Colors.black,
+            insetPadding: const EdgeInsets.all(24),
+            child: Stack(
+              children: [
+                Center(
+                  child: AspectRatio(
+                    aspectRatio: controller.value.aspectRatio,
+                    child: VideoPlayer(controller),
+                  ),
+                ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      await controller.dispose();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Impossible de lire la vidéo."),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _openPiece(Map<String, dynamic> piece) async {
     final type = '${piece['type'] ?? ''}';
+    final url = _pieceUrl(piece);
+    if (url != null) {
+      if (_isVideo(type)) {
+        await _openVideoUrl(url);
+        return;
+      }
+      final uri = Uri.tryParse(url);
+      if (uri != null) {
+        try {
+          final opened =
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+          if (opened) return;
+        } catch (_) {}
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Impossible d'ouvrir cette pièce jointe."),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
     final file = await _writePieceFile(piece);
     if (!mounted) return;
     if (file == null) {
@@ -831,6 +1121,184 @@ class _FieldValue {
 
   final String label;
   final String value;
+}
+
+class _PlainteLocationCard extends StatefulWidget {
+  const _PlainteLocationCard({required this.plainte});
+
+  final Map<String, dynamic> plainte;
+
+  @override
+  State<_PlainteLocationCard> createState() => _PlainteLocationCardState();
+}
+
+class _PlainteLocationCardState extends State<_PlainteLocationCard> {
+  bool _expanded = false;
+
+  double? get _lat => _plainteDouble(widget.plainte['latitude']);
+  double? get _lon => _plainteDouble(widget.plainte['longitude']);
+
+  bool get _hasCoords {
+    final lat = _lat;
+    final lon = _lon;
+    if (lat == null || lon == null) return false;
+    if (lat == 0 && lon == 0) return false;
+    return lat.abs() <= 90 && lon.abs() <= 180;
+  }
+
+  String get _reference => plainteText(
+        widget.plainte,
+        ['reference'],
+        fallback: '#${widget.plainte['id'] ?? ''}',
+      );
+
+  String get _addressLine {
+    final parts = [
+      plainteText(widget.plainte, ['etablissement']),
+      plainteText(widget.plainte, ['province']),
+      plainteText(widget.plainte, ['province_education']),
+    ].where((value) => value.isNotEmpty).toList();
+    return parts.join(' • ');
+  }
+
+  String get _googleUrl {
+    final lat = _lat!.toStringAsFixed(6);
+    final lon = _lon!.toStringAsFixed(6);
+    return 'https://www.google.com/maps/search/?api=1&query=$lat,$lon';
+  }
+
+  String get _osmUrl {
+    final lat = _lat!.toStringAsFixed(6);
+    final lon = _lon!.toStringAsFixed(6);
+    return 'https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=15/$lat/$lon';
+  }
+
+  Future<void> _copyCoords() async {
+    final text = '${_lat!.toStringAsFixed(6)}, ${_lon!.toStringAsFixed(6)}';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Coordonnées copiées.")),
+      );
+    }
+  }
+
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Impossible d'ouvrir la carte."),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final province = plainteText(widget.plainte, ['province']);
+    final provinceEducation =
+        plainteText(widget.plainte, ['province_education']);
+    final lat = _lat;
+    final lon = _lon;
+    final hasCoords = _hasCoords;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _KeyValueGrid(values: [
+          _FieldValue("Province", province),
+          _FieldValue("Province éducationnelle", provinceEducation),
+          _FieldValue(
+            "Latitude",
+            hasCoords ? lat!.toStringAsFixed(6) : '',
+          ),
+          _FieldValue(
+            "Longitude",
+            hasCoords ? lon!.toStringAsFixed(6) : '',
+          ),
+          _FieldValue(
+            "Source",
+            hasCoords ? "GPS / formulaire mobile" : '',
+          ),
+        ]),
+        const SizedBox(height: 12),
+        if (!hasCoords)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.orange.shade200),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.location_off_outlined,
+                  color: Colors.orange.shade800,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    "Aucune coordonnée géographique renseignée pour cette plainte.",
+                  ),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          OsmMapPreview(
+            key: ValueKey(
+              '${lat!.toStringAsFixed(6)},${lon!.toStringAsFixed(6)}-$_expanded',
+            ),
+            lat: lat!,
+            lon: lon!,
+            title: "Référence : $_reference",
+            subtitle: _addressLine,
+            height: _expanded ? 420 : 240,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _copyCoords,
+                icon: const Icon(Icons.copy, size: 18),
+                label: const Text("Copier"),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _openUrl(_googleUrl),
+                icon: const Icon(Icons.map_outlined, size: 18),
+                label: const Text("Google Maps"),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _openUrl(_osmUrl),
+                icon: const Icon(Icons.public_outlined, size: 18),
+                label: const Text("OpenStreetMap"),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _expanded = !_expanded),
+                icon: Icon(
+                  _expanded ? Icons.fullscreen_exit : Icons.fullscreen,
+                  size: 18,
+                ),
+                label: Text(_expanded ? "Réduire la carte" : "Agrandir la carte"),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SelectableText(
+            "Google Maps : $_googleUrl\nOpenStreetMap : $_osmUrl",
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _KeyValueGrid extends StatelessWidget {

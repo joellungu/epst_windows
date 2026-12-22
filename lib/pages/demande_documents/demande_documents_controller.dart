@@ -12,9 +12,12 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
   List<String>? _ecolesCache;
 
   Future<List<Map<String, dynamic>>> fetchDemandes(String province) async {
-    final query = Uri(queryParameters: {'province': province}).query;
-    final Response response = await requete
-        .getEs("documentscolaire/all/demandeencour?$query");
+    final trimmed = province.trim();
+    final path = trimmed.isEmpty
+        ? "documentscolaire/all/demandeencour"
+        : "documentscolaire/all/demandeencour?"
+            "${Uri(queryParameters: {'province': trimmed}).query}";
+    final Response response = await requete.getEs(path);
 
     if (!response.isOk) {
       throw Exception("Serveur ${response.statusCode}");
@@ -180,6 +183,49 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
       return Map<String, dynamic>.from(body);
     }
     return <String, dynamic>{};
+  }
+
+  Future<List<Map<String, dynamic>>> fetchTarifsDocuments() async {
+    final Response response = await requete.getEs("documentscolaire/tarifs");
+    if (!response.isOk) {
+      throw Exception("Serveur ${response.statusCode}");
+    }
+    dynamic body = response.body;
+    if (body is String) {
+      body = jsonDecode(body);
+    }
+    if (body is List) {
+      return body
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    }
+    return [];
+  }
+
+  Future<bool> enregistrerTarifsDocuments(
+      List<Map<String, dynamic>> tarifs) async {
+    final Response response =
+        await requete.putEs("documentscolaire/tarifs", tarifs);
+    return response.isOk;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchHistoriqueGlobal() async {
+    final Response response = await requete.getEs("documentscolaire/historique/all");
+    if (!response.isOk) {
+      throw Exception("Serveur ${response.statusCode}");
+    }
+    dynamic body = response.body;
+    if (body is String) {
+      body = jsonDecode(body);
+    }
+    if (body is List) {
+      return body
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    }
+    return [];
   }
 
   // Compatibilite avec les anciens ecrans (DetailsDiplome).

@@ -1975,7 +1975,7 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1986,7 +1986,7 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
                   onPressed: (index) => setState(() => _selectedLevel = index),
                   borderRadius: BorderRadius.circular(10),
                   constraints:
-                      const BoxConstraints(minWidth: 170, minHeight: 48),
+                      const BoxConstraints(minWidth: 150, minHeight: 44),
                   selectedColor: Colors.white,
                   fillColor: Colors.indigo,
                   children: const [
@@ -1997,10 +1997,10 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
                 ),
               ),
               if (form != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     _SmallBadge(
                       text: [
@@ -2048,8 +2048,8 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
     final decoded = _decodeJsonValue(form['data']);
     if (decoded is! Map) {
       return SingleChildScrollView(
-        padding: const EdgeInsets.all(18),
-        child: _DynamicViewer(value: decoded ?? form),
+        padding: const EdgeInsets.all(12),
+        child: _DynamicViewer(value: decoded ?? form, twoColumns: true),
       );
     }
     final groups = Map<String, dynamic>.from(decoded).entries.toList();
@@ -2069,7 +2069,7 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
                 child: DropdownButtonFormField<int>(
                   initialValue: selected,
                   decoration: const InputDecoration(
@@ -2090,10 +2090,10 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
                   },
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
                   child: _DigeGroupContent(group: selectedGroup),
                 ),
               ),
@@ -2104,9 +2104,9 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: 290,
+              width: 240,
               child: Container(
-                margin: const EdgeInsets.fromLTRB(18, 14, 0, 18),
+                margin: const EdgeInsets.fromLTRB(12, 10, 0, 12),
                 decoration: BoxDecoration(
                   color: Colors.blueGrey.shade50,
                   borderRadius: BorderRadius.circular(10),
@@ -2116,7 +2116,7 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
                       child: Text(
                         "Sous-groupes",
                         style: TextStyle(
@@ -2128,13 +2128,18 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
                     const Divider(height: 1),
                     Expanded(
                       child: ListView.builder(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(6),
                         itemCount: groups.length,
                         itemBuilder: (context, index) {
                           final active = index == selected;
                           return Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
+                            padding: const EdgeInsets.only(bottom: 3),
                             child: ListTile(
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 0,
+                              ),
                               selected: active,
                               selectedTileColor: Colors.indigo.shade50,
                               shape: RoundedRectangleBorder(
@@ -2171,10 +2176,10 @@ class _DigeFormsViewerState extends State<_DigeFormsViewer> {
                 ),
               ),
             ),
-            const VerticalDivider(width: 16),
+            const VerticalDivider(width: 10),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(0, 14, 18, 18),
+                padding: const EdgeInsets.fromLTRB(0, 10, 12, 12),
                 child: _DigeGroupContent(group: selectedGroup),
               ),
             ),
@@ -2210,7 +2215,7 @@ class _DigeGroupContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _InfoSection(
         title: _prettyLabel(group.key),
-        child: _DynamicViewer(value: group.value),
+        child: _DynamicViewer(value: group.value, twoColumns: true),
       );
 }
 
@@ -3458,9 +3463,10 @@ class _ScheduleGrid extends StatelessWidget {
 }
 
 class _DynamicViewer extends StatelessWidget {
-  const _DynamicViewer({required this.value});
+  const _DynamicViewer({required this.value, this.twoColumns = false});
 
   final dynamic value;
+  final bool twoColumns;
 
   @override
   Widget build(BuildContext context) {
@@ -3476,7 +3482,7 @@ class _DynamicViewer extends StatelessWidget {
           return _PrettyRecordCard(
             title: map == null ? "Élément" : _recordTitle(map),
             subtitle: map == null ? "" : _recordSubtitle(map),
-            child: _DynamicViewer(value: item),
+            child: _DynamicViewer(value: item, twoColumns: twoColumns),
           );
         }).toList(),
       );
@@ -3491,23 +3497,69 @@ class _DynamicViewer extends StatelessWidget {
               (entry.value as Map).values.any((v) => '$v'.trim().isNotEmpty))
           .toList();
       if (entries.isEmpty) return const Text("Aucune donnee disponible.");
+
+      if (!twoColumns) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: entries.map((entry) {
+            final nested = entry.value is Map || entry.value is List;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: nested
+                  ? _PrettySectionCard(
+                      title: _prettyLabel('${entry.key}'),
+                      child: _DynamicViewer(value: entry.value),
+                    )
+                  : _InfoLine(
+                      label: _prettyLabel('${entry.key}'),
+                      value: _formatValue(entry.value),
+                    ),
+            );
+          }).toList(),
+        );
+      }
+
+      final simples = entries
+          .where((entry) => entry.value is! Map && entry.value is! List)
+          .toList();
+      final nestedEntries = entries
+          .where((entry) => entry.value is Map || entry.value is List)
+          .toList();
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: entries.map((entry) {
-          final nested = entry.value is Map || entry.value is List;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: nested
-                ? _PrettySectionCard(
-                    title: _prettyLabel('${entry.key}'),
-                    child: _DynamicViewer(value: entry.value),
-                  )
-                : _InfoLine(
-                    label: _prettyLabel('${entry.key}'),
-                    value: _formatValue(entry.value),
-                  ),
-          );
-        }).toList(),
+        children: [
+          if (simples.isNotEmpty)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const spacing = 12.0;
+                final width = (constraints.maxWidth - spacing) / 2;
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: 0,
+                  children: simples.map((entry) {
+                    return SizedBox(
+                      width: width,
+                      child: _InfoLine(
+                        label: _prettyLabel('${entry.key}'),
+                        value: _formatValue(entry.value),
+                        labelWidth: 130,
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ...nestedEntries.map((entry) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _PrettySectionCard(
+                title: _prettyLabel('${entry.key}'),
+                child: _DynamicViewer(value: entry.value, twoColumns: true),
+              ),
+            );
+          }),
+        ],
       );
     }
     return Text(_formatValue(value));
@@ -3632,15 +3684,20 @@ class _PrettyRecordCard extends StatelessWidget {
 }
 
 class _InfoLine extends StatelessWidget {
-  const _InfoLine({required this.label, required this.value});
+  const _InfoLine({
+    required this.label,
+    required this.value,
+    this.labelWidth = 210,
+  });
 
   final String label;
   final String value;
+  final double labelWidth;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: Colors.grey.shade100),
@@ -3650,10 +3707,10 @@ class _InfoLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 210,
+            width: labelWidth,
             child: Text(
               label,
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              style: TextStyle(color: Colors.grey.shade700, fontSize: 12.5),
             ),
           ),
           Expanded(

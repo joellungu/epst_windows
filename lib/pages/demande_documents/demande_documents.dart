@@ -15,20 +15,25 @@ class DemandeDocuments extends StatefulWidget {
 
 class _DemandeDocumentsState extends State<DemandeDocuments> {
   static const List<String> _typesDocumentsSecours = [
-    "Diplôme d'etat",
-    "Diplôme d'aptitude profesionnel",
+    "Attestation d'équivalence",
+    "Attestation de non délivrance de diplôme",
+    "Attestation reussite (EXETAT)",
+    "Brevet de spécialisation professionnelle et pédagogique",
     "Brevet professionnel",
     "Bulletin scolaire",
+    "Certificat d'aptitude professionnelle en enseignement",
     "Certificat d'étude primaire",
-    "Note d'acquis de droit",
-    "Attestation reussite (EXETAT)",
-    "Attestation de N.D.D",
-    "Releve de côtes",
-    "Performance par épreuve et par établissement",
-    "Attestation d'équivalence",
     "Certificat de réussite à l'examen d'état",
-    "Attestation de non délivrance de diplôme",
+    "Diplôme d'aptitude professionnelle",
+    "Diplôme d'etat",
+    "Note d'acquis de droit",
+    "Performance par épreuve et par établissement",
+    "Releve de côtes",
   ];
+
+  static const Set<String> _typesMasques = {
+    "attestation de n.d.d",
+  };
 
   final DemandeDocumentsController _controller =
       Get.find<DemandeDocumentsController>();
@@ -70,7 +75,9 @@ class _DemandeDocumentsState extends State<DemandeDocuments> {
     }
 
     try {
-      final province = '${widget.user['province'] ?? ''}';
+      final role = int.tryParse('${widget.user['role']}') ?? -1;
+      final province =
+          (role == 0 || role == 22) ? '' : '${widget.user['province'] ?? ''}';
       final list = await _controller.fetchDemandes(province);
       List<String> types = [];
       try {
@@ -78,28 +85,25 @@ class _DemandeDocumentsState extends State<DemandeDocuments> {
       } catch (_) {
         types = [];
       }
+      types = types
+          .where((type) => !_typesMasques.contains(type.trim().toLowerCase()))
+          .toList();
       if (types.isEmpty) {
         final fromDemandes = _typesFromDemandes(list);
         types = <String>{
           ..._typesDocumentsSecours,
           ...fromDemandes,
-        }.toList();
+        }.where((type) => !_typesMasques.contains(type.trim().toLowerCase())).toList();
       }
 
-      List<String> ecoles = [];
-      try {
-        ecoles = await _controller.fetchEcoles();
-      } catch (_) {
-        ecoles = [];
-      }
-      final mergedSchools = <String>{...ecoles};
+      final Map<String, String> uniqueSchools = {};
       for (final demande in list) {
         final ecole = demandeText(demande, ['ecole']);
         if (ecole.isNotEmpty) {
-          mergedSchools.add(ecole);
+          uniqueSchools.putIfAbsent(ecole.toLowerCase(), () => ecole);
         }
       }
-      final sortedSchools = mergedSchools.toList()
+      final sortedSchools = uniqueSchools.values.toList()
         ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
       if (!mounted) return;
@@ -323,12 +327,15 @@ class _DemandeDocumentsState extends State<DemandeDocuments> {
   }
 
   List<_FilterOption> _optionsFor(String key) {
-    final values = _demandes
-        .map((demande) => demandeText(demande, [key]))
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    final Map<String, String> unique = {};
+    for (final demande in _demandes) {
+      final value = demandeText(demande, [key]);
+      if (value.isNotEmpty) {
+        unique.putIfAbsent(value.toLowerCase(), () => value);
+      }
+    }
+    final values = unique.values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return values.map((value) => _FilterOption(value, value)).toList();
   }
 

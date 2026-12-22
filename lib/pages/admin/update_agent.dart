@@ -685,7 +685,10 @@ class _UpdatelUtilisateur extends State<UpdatelUtilisateur> {
                             (index) {
                               return DropdownMenuItem(
                                 value: index,
-                                child: Text(listeRole[index]),
+                                child: Text(
+                                  "${listeRole[index]} (code $index)",
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               );
                             },
                           ),

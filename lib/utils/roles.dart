@@ -2,7 +2,7 @@ const List<String> listeRoles = [
   "Administrateur",
   "Uploader",
   "MGP-utilisateur",
-  "MGP-admin",
+  "Superviseur MGP",
   "Chat-utilisateur",
   "Editeurs SMS",
   "Agent mutuelle",
@@ -21,12 +21,19 @@ const List<String> listeRoles = [
   "Inspecteur sernafor (eleves)",
   "Inspecteur sernafor (enseignants)",
   "Inspecteur video streaming",
+  "Admin Documents",
 ];
 
 String roleLabel(dynamic role) {
   final int i = role is int ? role : int.tryParse("$role") ?? -1;
   if (i < 0 || i >= listeRoles.length) return "Inconnu";
   return listeRoles[i];
+}
+
+String roleLabelAvecCode(dynamic role) {
+  final int i = role is int ? role : int.tryParse("$role") ?? -1;
+  if (i < 0 || i >= listeRoles.length) return "Inconnu";
+  return "${listeRoles[i]} (code $i)";
 }
 
 int roleIndex(dynamic role) {

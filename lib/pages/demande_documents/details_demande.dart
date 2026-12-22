@@ -1,5 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 String demandeText(Map data, List<String> keys, {String fallback = ''}) {
   for (final key in keys) {
@@ -27,6 +32,143 @@ String demandeFullName(Map data) {
     demandeText(data, ['prenom']),
   ].where((element) => element.isNotEmpty).toList();
   return parts.join(' ');
+}
+
+const Map<String, String> _optionsDemande = {
+  '101': 'LATIN-PHILOSOPHIE',
+  '102': 'MATHEMATIQUE-PHYSIQUE',
+  '103': 'CHIMIE-BIOLOGIE',
+  '104': 'LATIN-GREC',
+  '105': 'LATIN-MATHEMATIQUE',
+  '106': 'SCIENCES',
+  '201': 'PEDAGOGIE GENERALE',
+  '202': 'EDUCATION PHYSIQUE',
+  '203': 'NORMALE',
+  '204': 'PEDAGOGIE MATERNELLE',
+  '301': 'COMMERCIALE ET GESTION',
+  '302': 'SECRETARIAT-ADMINISTRATION',
+  '401': 'SOCIALE',
+  '501': 'ARTS PLASTIQUES',
+  '502': 'ARTS DRAMATIQUES',
+  '503': 'MUSIQUE',
+  '504': 'ESTHETIQUE & COIFFURE',
+  '505': 'COIFFURE',
+  '601': 'COUPE-COUTURE',
+  '701': "HOTESSE D'ACCUEIL",
+  '702': 'HOTELLERIE & RESTAURATION',
+  '704': 'TOURISME',
+  '801': 'AGRICULTURE GENERALE',
+  '802': 'PECHE ET NAVIGATION',
+  '803': 'VETERINAIRE',
+  '804': 'INDUSTRIES AGRICOLES',
+  '805': 'NUTRITION',
+  '806': 'FORESTERIE',
+  '901': 'MECANIQUE GENERALE',
+  '902': 'MECANIQUE MACHINES-OUTILS',
+  '903': 'ELECTRICITE',
+  '904': 'CONSTRUCTION',
+  '905': 'CHIMIE INDUSTRIELLE',
+  '906': 'ELECTRONIQUE',
+  '907': 'IMPRIMERIE',
+  '908': 'COMMUTATION',
+  '909': 'RADIO-TRANSMISSION',
+  '910': 'METEOROLOGIE',
+  '911': 'AVIATION CIVILE',
+  '914': 'PETRO-CHIMIE',
+  '915': 'MECANIQUE AUTOMOBILE',
+  '916': 'CONSTRUCTION METALLIQUE',
+  '917': 'MENUISERIE EBENISTERIE',
+  '918': 'MINE ET GEOLOGIE',
+  '919': 'METALLURGIE',
+  '920': 'DESSIN DE BATIMENT',
+  '921': 'INSTALLATION SANITAIRE',
+  '922': 'TOLERIE',
+  '923': 'AJUSTAGE ET SOUDURE',
+};
+
+String demandeOptionLabel(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return '';
+  if (value.contains(',')) return value.split(',').first.trim();
+  return _optionsDemande[value] ?? value;
+}
+
+String demandeSectionDepuisOption(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return 'Non renseignée';
+  final code = value.contains(',') ? value.split(',').last.trim() : value;
+  if (code.isEmpty) return 'Non renseignée';
+  switch (code[0]) {
+    case '1':
+      return 'Scientifique';
+    case '2':
+      return 'Pédagogique';
+    case '3':
+      return 'Technique';
+    case '4':
+      return 'Sociale';
+    case '5':
+      return 'Artistique';
+    case '6':
+      return 'Technique';
+    case '7':
+      return 'Hôtelière';
+    case '8':
+      return 'Agricole';
+    case '9':
+      return 'Technique';
+    default:
+      return 'Non renseignée';
+  }
+}
+
+String demandeCivilite(Map data) {
+  final sexe = demandeText(data, ['sexe']).toLowerCase();
+  return sexe.contains('femme') ? 'Mademoiselle' : 'Monsieur';
+}
+
+String demandeDateCourte(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return '';
+  DateTime? parsed = DateTime.tryParse(value);
+  if (parsed == null && value.contains('/')) {
+    final parts = value.split('/');
+    if (parts.length >= 3) {
+      final day = parts[0].padLeft(2, '0');
+      final month = parts[1].padLeft(2, '0');
+      final year = parts[2].substring(0, parts[2].length >= 4 ? 4 : parts[2].length);
+      parsed = DateTime.tryParse('$year-$month-$day');
+    }
+  }
+  if (parsed == null) return value;
+  final day = parsed.day.toString().padLeft(2, '0');
+  final month = parsed.month.toString().padLeft(2, '0');
+  return '$day/$month/${parsed.year}';
+}
+
+String demandeDateLongue(String raw) {
+  final courte = demandeDateCourte(raw);
+  final parts = courte.split('/');
+  if (parts.length != 3) return courte;
+  final day = int.tryParse(parts[0]);
+  final month = int.tryParse(parts[1]);
+  final year = parts[2];
+  const mois = [
+    'janvier',
+    'février',
+    'mars',
+    'avril',
+    'mai',
+    'juin',
+    'juillet',
+    'août',
+    'septembre',
+    'octobre',
+    'novembre',
+    'décembre',
+  ];
+  if (day == null || month == null || month < 1 || month > 12) return courte;
+  return '$day ${mois[month - 1]} $year';
 }
 
 String demandeStatusLabel(int status) {
@@ -66,6 +208,284 @@ IconData demandeStatusIcon(int status) {
     default:
       return Icons.hourglass_top_outlined;
   }
+}
+
+class _ChampFond {
+  const _ChampFond({
+    required this.x,
+    required this.y,
+    required this.w,
+    required this.h,
+    required this.text,
+    required this.fontSize,
+    this.bold = true,
+    this.align = 0,
+  });
+
+  final double x;
+  final double y;
+  final double w;
+  final double h;
+  final String text;
+  final double fontSize;
+  final bool bold;
+  final int align; // 0 gauche, 1 centre, 2 droite
+}
+
+String _sessionDepuisAnneeDoc(String annee) {
+  final valeur = annee.trim();
+  if (valeur.contains('-')) {
+    final parties = valeur.split('-');
+    if (parties.length > 1 && parties.last.trim().isNotEmpty) {
+      return parties.last.trim();
+    }
+  }
+  if (RegExp(r'^\d{4}$').hasMatch(valeur)) return valeur;
+  return '${DateTime.now().year}';
+}
+
+Widget _construirePageFondDocument(
+  Map<String, dynamic> document,
+  String typeLower,
+  String qrData,
+) {
+  final estDiplomeAptitude = typeLower.contains("diplôme d'aptitude") ||
+      typeLower.contains("diplome d'aptitude");
+  final estBrevetSpecialisation =
+      typeLower.contains('brevet de spécialisation') ||
+          typeLower.contains('brevet de specialisation');
+  final estCertificatAptitude =
+      (typeLower.contains("certificat d'aptitude") ||
+              typeLower.contains("certificat d'aptitude")) &&
+          typeLower.contains('enseignement');
+
+  final String fond;
+  if (estDiplomeAptitude) {
+    fond = 'assets/doc_dap_fond.jpg';
+  } else if (estBrevetSpecialisation) {
+    fond = 'assets/doc_brevet_fond.jpg';
+  } else {
+    fond = 'assets/doc_certificat_fond.jpg';
+  }
+
+  final nom = demandeFullName(document).toUpperCase();
+  final lieu = demandeText(
+    document,
+    ['lieuNaissance'],
+    fallback: 'Non renseigné',
+  ).toUpperCase();
+  final dateNBrute = demandeText(document, ['dateNaissance']);
+  final dateN = demandeDateCourte(dateNBrute).isEmpty
+      ? 'Non renseignée'
+      : demandeDateCourte(dateNBrute);
+  final optionBrute = demandeText(document, ['option']);
+  final optionLibelle = demandeOptionLabel(optionBrute);
+  final option = (optionLibelle.isEmpty ? 'Non renseignée' : optionLibelle)
+      .toUpperCase();
+  final section = demandeSectionDepuisOption(optionBrute).toUpperCase();
+  final provinceEdu = demandeText(
+    document,
+    ['provinceEducationnel'],
+    fallback: demandeText(
+      document,
+      ['provinceEcole'],
+      fallback: 'Non renseignée',
+    ),
+  ).toUpperCase();
+  final annee = demandeText(document, ['annee']);
+  final session = _sessionDepuisAnneeDoc(annee);
+  final dateValidation = demandeText(
+    document,
+    ['dateValidation'],
+    fallback: demandeText(document, ['datedemande']),
+  );
+  final dateAffichee = dateValidation.isEmpty
+      ? ''
+      : (dateValidation.contains(' ')
+          ? dateValidation.split(' ').first
+          : dateValidation);
+  final dateDoc =
+      dateAffichee.isEmpty ? '${DateTime.now().year}' : dateAffichee;
+  final reference = demandeText(
+    document,
+    ['reference'],
+    fallback: '${document['id'] ?? ''}',
+  );
+  final anneeCourante = '${DateTime.now().year}';
+
+  final List<_ChampFond> champs;
+  if (estDiplomeAptitude) {
+    champs = [
+      _ChampFond(x: 346, y: 405, w: 535, h: 20, text: nom, fontSize: 12.5),
+      _ChampFond(x: 118, y: 443, w: 410, h: 20, text: lieu, fontSize: 12),
+      _ChampFond(
+          x: 546, y: 443, w: 290, h: 20, text: dateN, fontSize: 12, align: 1),
+      _ChampFond(
+          x: 413, y: 467, w: 36, h: 18, text: session, fontSize: 13, align: 1),
+      _ChampFond(x: 179, y: 552, w: 245, h: 19, text: section, fontSize: 12),
+      _ChampFond(x: 492, y: 552, w: 305, h: 19, text: option, fontSize: 12),
+      _ChampFond(
+          x: 582, y: 572, w: 145, h: 20, text: dateDoc, fontSize: 12, align: 1),
+    ];
+  } else if (estBrevetSpecialisation) {
+    champs = [
+      _ChampFond(
+          x: 438, y: 132, w: 252, h: 20, text: provinceEdu, fontSize: 13.5),
+      _ChampFond(x: 220, y: 366, w: 587, h: 20, text: nom, fontSize: 13.5),
+      _ChampFond(x: 144, y: 396, w: 446, h: 20, text: lieu, fontSize: 13.5),
+      _ChampFond(
+          x: 615, y: 396, w: 192, h: 20, text: dateN, fontSize: 13.5, align: 1),
+      _ChampFond(
+          x: 234,
+          y: 420,
+          w: 574,
+          h: 19,
+          text: "DIPLÔME D'APTITUDE PROFESSIONNELLE     N° $reference",
+          fontSize: 10.5),
+      _ChampFond(
+          x: 503, y: 452, w: 297, h: 19, text: session, fontSize: 13.5),
+      _ChampFond(x: 568, y: 516, w: 246, h: 20, text: option, fontSize: 12),
+      _ChampFond(
+          x: 434,
+          y: 583,
+          w: 345,
+          h: 21,
+          text: "Fait à KINSHASA, le $dateDoc",
+          fontSize: 12.5),
+    ];
+  } else if (estCertificatAptitude) {
+    champs = [
+      _ChampFond(
+          x: 644,
+          y: 166,
+          w: 150,
+          h: 22,
+          text: "N° $reference / $anneeCourante",
+          fontSize: 11.5,
+          align: 1),
+      _ChampFond(x: 196, y: 304, w: 609, h: 21, text: nom, fontSize: 13.5),
+      _ChampFond(x: 120, y: 334, w: 446, h: 21, text: lieu, fontSize: 13.5),
+      _ChampFond(
+          x: 590, y: 334, w: 212, h: 21, text: dateN, fontSize: 13.5, align: 1),
+      _ChampFond(
+          x: 304,
+          y: 621,
+          w: 390,
+          h: 22,
+          text: "Fait à KINSHASA, le $dateDoc",
+          fontSize: 13.5),
+    ];
+  } else {
+    champs = [];
+  }
+
+  final photoBox = estDiplomeAptitude
+      ? const [711.0, 595.0, 79.0, 73.0]
+      : estBrevetSpecialisation
+          ? const [738.0, 614.0, 66.0, 80.0]
+          : const [736.0, 613.0, 65.0, 80.0];
+  final hasPhoto = document['hasPhoto'] != false;
+  final photoUrl =
+      "${Connexion.lien}documentscolaire/piecejointe/${document['id']}";
+
+  return Container(
+    width: 885,
+    height: 800,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: Colors.grey.shade300),
+    ),
+    child: ClipRect(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Image.asset(
+              fond,
+              fit: BoxFit.fill,
+            ),
+          ),
+          if (hasPhoto)
+            Positioned(
+              left: photoBox[0],
+              top: photoBox[1],
+              width: photoBox[2],
+              height: photoBox[3],
+              child: Container(
+                color: Colors.white,
+                child: Image.network(
+                  photoUrl,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ...champs.map((champ) {
+            final facteur = champ.bold ? 0.58 : 0.54;
+            final maxTaille =
+                champ.w / math.max(1, champ.text.length * facteur);
+            final taille = math.max(7.5, math.min(champ.fontSize, maxTaille));
+            final alignment = champ.align == 1
+                ? Alignment.center
+                : champ.align == 2
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft;
+            return Positioned(
+              left: champ.x,
+              top: champ.y,
+              width: champ.w,
+              height: champ.h,
+              child: Container(
+                color: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                alignment: alignment,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: alignment,
+                  child: Text(
+                    champ.text,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontFamily: 'Book Antiqua',
+                      fontSize: taille,
+                      fontWeight: FontWeight.w700,
+                      height: 1.0,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+          if (estDiplomeAptitude)
+            Positioned(
+              left: 76,
+              top: 584,
+              width: 82,
+              height: 82,
+              child: Container(
+                color: Colors.white,
+                child: QrImageView(
+                  data: qrData,
+                  size: 82,
+                  padding: EdgeInsets.zero,
+                  backgroundColor: Colors.white,
+                  errorCorrectionLevel: QrErrorCorrectLevel.M,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: Colors.black,
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Colors.black,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class DetailsDemande extends StatefulWidget {
@@ -236,6 +656,11 @@ class _DetailsDemandeState extends State<DetailsDemande> {
         ),
         const SizedBox(height: 16),
         _InfoSection(
+          title: "Déposant de la demande",
+          child: _KeyValueGrid(values: _deposantFields(document)),
+        ),
+        const SizedBox(height: 16),
+        _InfoSection(
           title: "Informations scolaires et document",
           child: _KeyValueGrid(values: _schoolFields(document)),
         ),
@@ -251,6 +676,724 @@ class _DetailsDemandeState extends State<DetailsDemande> {
             items: _effectiveHistory(document, widget.historique),
           ),
         ),
+        if (status == 1) ...[
+          const SizedBox(height: 16),
+          _InfoSection(
+            title: "Document officiel",
+            child: _buildOfficialDocumentSection(document, status),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _launchDocumentUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Impossible d'ouvrir le lien du document."),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _copyLink(String url) {
+    Clipboard.setData(ClipboardData(text: url));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("Lien du document copié dans le presse-papiers."),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
+  Widget _buildOfficialDocumentSection(Map<String, dynamic> document, int status) {
+    final type = demandeText(document, ['documenrDemande'], fallback: 'Document');
+    final token = demandeText(document, ['publicToken']);
+    final publicUrl = demandeText(
+      document,
+      ['publicUrl'],
+      fallback: token.isEmpty
+          ? ''
+          : "${Connexion.lien}documentscolaire/public/$token",
+    );
+    final qrUrl = demandeText(
+      document,
+      ['qrCodeUrl'],
+      fallback: token.isEmpty
+          ? ''
+          : "${Connexion.lien}documentscolaire/qrcode/$token",
+    );
+    final referenceQr = demandeText(
+      document,
+      ['reference'],
+      fallback: '${document['id'] ?? ''}',
+    );
+    final qrData = publicUrl.isNotEmpty
+        ? publicUrl
+        : (token.isNotEmpty
+            ? "${Connexion.lien}documentscolaire/public/$token"
+            : "${Connexion.lien}documentscolaire/public/$referenceQr");
+    final valide = status == 1;
+    final nom = demandeFullName(document).toUpperCase();
+    final dateNaissance = demandeText(
+      document,
+      ['dateNaissance'],
+      fallback: 'Non renseignée',
+    );
+    final lieu = demandeText(
+      document,
+      ['lieuNaissance'],
+      fallback: 'Non renseigné',
+    );
+    final ecole = demandeText(
+      document,
+      ['ecole'],
+      fallback: 'Non renseignée',
+    ).toUpperCase();
+    final optionBrute = demandeText(document, ['option']);
+    final option = demandeOptionLabel(optionBrute).isEmpty
+        ? 'NON RENSEIGNÉE'
+        : demandeOptionLabel(optionBrute).toUpperCase();
+    final section = demandeSectionDepuisOption(optionBrute).toUpperCase();
+    final civilite = demandeCivilite(document);
+    final province = demandeText(
+      document,
+      ['provinceEcole'],
+      fallback: demandeText(
+        document,
+        ['provinceEducationnel'],
+        fallback: 'Non renseignée',
+      ),
+    ).toUpperCase();
+    final annee = demandeText(document, ['annee'], fallback: 'Non renseignée');
+    final dateValidation = demandeText(
+      document,
+      ['dateValidation'],
+      fallback: demandeText(document, ['datedemande']),
+    );
+    final dateAffichee = dateValidation.isEmpty
+        ? ''
+        : (dateValidation.contains(' ')
+            ? dateValidation.split(' ').first
+            : dateValidation);
+    final reference = demandeText(
+      document,
+      ['reference'],
+      fallback: '${document['id'] ?? ''}',
+    );
+    final typeLower = type.toLowerCase();
+    final estNonDelivrance = typeLower.contains('non délivrance') ||
+        typeLower.contains('non delivrance');
+    final estEquivalence = typeLower.contains('équivalence') ||
+        typeLower.contains('equivalence');
+    final estCertification = typeLower.contains('réussite à l\'examen') ||
+        typeLower.contains('reussite a l\'examen');
+    final estAQuiDeDroit = !estCertification &&
+        (typeLower.contains('attestation reussite') ||
+            typeLower.contains('exetat') ||
+            typeLower.contains('à qui de droit') ||
+            typeLower.contains('a qui de droit'));
+    final estDiplomeAptitude = typeLower.contains("diplôme d'aptitude") ||
+        typeLower.contains("diplome d'aptitude");
+    final estBrevetSpecialisation =
+        typeLower.contains('brevet de spécialisation') ||
+            typeLower.contains('brevet de specialisation');
+    final estCertificatAptitudeEnseignement =
+        typeLower.contains("certificat d'aptitude") &&
+            typeLower.contains('enseignement');
+    final estNouveauDocument = estDiplomeAptitude ||
+        estBrevetSpecialisation ||
+        estCertificatAptitudeEnseignement;
+    final titreDocument = estCertification
+        ? "CERTIFICATION DE RÉUSSITE À L'EXAMEN D'ÉTAT"
+        : estEquivalence
+            ? "ATTESTATION D'ÉQUIVALENCE"
+            : estNonDelivrance
+                ? "ATTESTATION DE NON DÉLIVRANCE DE DIPLÔME"
+                : type.toUpperCase();
+    final numeroDocument = demandeText(
+      document,
+      ['numeroDocument'],
+      fallback:
+          "MINEDU-NC/IGE/8000/${document['id'] ?? ''}/${DateTime.now().year}",
+    );
+    final bool paysage = estCertification || estNouveauDocument;
+    final double pageAspect = estNouveauDocument
+        ? 885 / 800
+        : (paysage ? 297 / 210 : 210 / 297);
+    final double echelleImages = paysage ? 0.7 : 1.0;
+    final double logoLargeur = 189.0 * echelleImages;
+    final double logoHauteur = logoLargeur * 926 / 772;
+    final double cachetTaille = 136.0 * echelleImages;
+    final double signatureLargeur = 170.0 * echelleImages;
+    final double signatureHauteur = signatureLargeur * 348 / 966;
+    final estFeminin =
+        demandeText(document, ['sexe']).toLowerCase().contains('femme');
+    final dateNaissanceLongue = demandeDateLongue(dateNaissance);
+    final dateNaissanceCourte = demandeDateCourte(dateNaissance);
+    final dateDelivrance =
+        dateAffichee.isEmpty ? '${DateTime.now().year}' : dateAffichee;
+    final String provinceLabel = province.toLowerCase().contains('kinshasa')
+        ? 'Ville-Province de '
+        : 'Province de ';
+    final String nomme = estFeminin ? 'la nommée' : 'le nommé';
+    final String naissance = estFeminin ? 'née' : 'né';
+    final String susnomme = estFeminin ? 'de la susnommée' : 'du susnommé';
+    final String demandePronom =
+        estFeminin ? 'de la prénommée' : 'du prénommé';
+
+    Widget paragraphe(List<InlineSpan> spans) {
+      return Text.rich(
+        TextSpan(children: spans),
+        style: const TextStyle(fontSize: 16, height: 1.5),
+        textAlign: TextAlign.justify,
+      );
+    }
+
+    TextSpan gras(String texte) {
+      return TextSpan(
+        text: texte,
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      );
+    }
+
+    TextSpan italique(String texte) {
+      return TextSpan(
+        text: texte,
+        style: const TextStyle(fontStyle: FontStyle.italic),
+      );
+    }
+
+    Widget concerneDiplomes() {
+      return paragraphe([
+        gras("Concerne : "),
+        TextSpan(
+          text:
+              "Diplômes d'Etat de la session $annee de l'Examen d'Etat non encore rédigés\n",
+        ),
+        gras("(Dossier : $nom)"),
+      ]);
+    }
+
+    Widget buildDocumentPage() {
+      if (estNouveauDocument) {
+        return _construirePageFondDocument(document, typeLower, qrData);
+      }
+      return Container(
+        width: paysage ? 1123 : 794,
+        height: paysage ? 794 : 1123,
+        padding: const EdgeInsets.all(40),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: Colors.grey.shade300),
+          borderRadius: BorderRadius.circular(4),
+        ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Image.asset(
+                  "assets/logo_inspection_generale.png",
+                  width: logoLargeur,
+                  height: logoHauteur,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (estAQuiDeDroit) ...[
+                Text(
+                  "A QUI DE DROIT N° $numeroDocument",
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ] else if (estNonDelivrance ||
+                  estEquivalence ||
+                  estCertification) ...[
+                Text(
+                  titreDocument,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  "N° $numeroDocument",
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontStyle: FontStyle.italic,
+                    fontSize: 16,
+                  ),
+                ),
+              ] else ...[
+                Text(
+                  "N° $numeroDocument",
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontStyle: FontStyle.italic,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  titreDocument,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              if (estNonDelivrance) ...[
+                concerneDiplomes(),
+                const SizedBox(height: 10),
+                paragraphe([
+                  const TextSpan(text: "Je soussigné "),
+                  gras("Hubert KIMBONZA SEFU"),
+                  const TextSpan(
+                    text:
+                        ", Inspecteur Général de l'Éducation Nationale et Nouvelle "
+                        "Citoyenneté, Chef de Corps et Président du Jury de "
+                        "l'Examen d'État en République Démocratique du Congo, "
+                        "confirme par la présente que les diplômes d'État de la "
+                        "session susmentionnée ne sont pas encore rédigés à ce jour, "
+                        "ceci pour des raisons à la fois techniques et administratives.",
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                paragraphe([
+                  const TextSpan(text: "Cette situation concerne "),
+                  italique("mutatis mutandis"),
+                  TextSpan(text: " $nomme "),
+                  gras(nom),
+                  TextSpan(text: ", $naissance à "),
+                  gras(lieu),
+                  const TextSpan(text: " le "),
+                  gras(dateNaissanceLongue),
+                  const TextSpan(text: ", qui a réussi avec "),
+                  gras(".... %"),
+                  const TextSpan(text: " des points en Section "),
+                  gras(section),
+                  const TextSpan(text: ", Option "),
+                  gras(option),
+                  const TextSpan(text: ", dans l'établissement "),
+                  gras(ecole),
+                  TextSpan(text: ", implanté dans la $provinceLabel"),
+                  gras(province),
+                  const TextSpan(text: "."),
+                ]),
+                const SizedBox(height: 8),
+                const Text(
+                  "En outre, je confirme que cette situation sera normalisée dans "
+                  "le meilleur délai en faveur de tous les impétrants.",
+                  style: TextStyle(fontSize: 16, height: 1.5),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  "La présente est établie à la demande $demandePronom pour "
+                  "servir et faire valoir ce que de droit.",
+                  style: const TextStyle(fontSize: 16, height: 1.5),
+                ),
+              ] else if (estEquivalence) ...[
+                paragraphe([
+                  const TextSpan(text: "Je soussigné "),
+                  gras("Hubert KIMBONZA SEFU"),
+                  const TextSpan(
+                    text:
+                        ", Inspecteur Général de l'Éducation Nationale et Nouvelle "
+                        "Citoyenneté en République Démocratique du Congo ;",
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                const Text(
+                  "Vu la loi-Cadre n°14/004 du 11 février 2014 de l'Enseignement "
+                  "National, spécialement en son article 151 ;",
+                  style: TextStyle(fontSize: 16, height: 1.5),
+                ),
+                const SizedBox(height: 8),
+                paragraphe([
+                  TextSpan(
+                    text: "Vu la demande d'équivalence introduite par $civilite, ",
+                  ),
+                  gras(nom),
+                  const TextSpan(text: " né(e) le "),
+                  gras(dateNaissanceCourte),
+                  const TextSpan(text: " à "),
+                  gras("$lieu (RÉPUBLIQUE DÉMOCRATIQUE DU CONGO)"),
+                  const TextSpan(text: " ;"),
+                ]),
+                const SizedBox(height: 8),
+                paragraphe([
+                  const TextSpan(text: "Après examen et vérification du "),
+                  gras("DIPLÔME D'ÉTUDES SECONDAIRES"),
+                  const TextSpan(text: " décerné(e) à "),
+                  gras("$province (RÉPUBLIQUE DÉMOCRATIQUE DU CONGO)"),
+                  const TextSpan(text: " à la date du "),
+                  gras(dateDelivrance),
+                  const TextSpan(text: " par l'Établissement "),
+                  gras(ecole),
+                  const TextSpan(text: " avec la mention "),
+                  gras("........"),
+                  const TextSpan(text: ", soit "),
+                  gras("....%"),
+                  const TextSpan(text: ","),
+                ]),
+                const SizedBox(height: 8),
+                paragraphe([
+                  const TextSpan(
+                    text:
+                        "Certifie par la présente que ledit titre scolaire du niveau de ",
+                  ),
+                  gras("QUATRE"),
+                  const TextSpan(
+                    text: " ans des humanités est l'équivalent du ",
+                  ),
+                  gras("DIPLÔME D'ÉTAT"),
+                  const TextSpan(text: ", Section "),
+                  gras(section),
+                  const TextSpan(text: ", Option "),
+                  gras(option),
+                  const TextSpan(
+                    text: " en République Démocratique du Congo.",
+                  ),
+                ]),
+              ] else if (estCertification) ...[
+                paragraphe([
+                  const TextSpan(text: "Je soussigné "),
+                  gras("Hubert KIMBONZA SEFU"),
+                  const TextSpan(
+                    text:
+                        ", Inspecteur Général de l'Éducation Nationale et Nouvelle "
+                        "Citoyenneté, Chef de Corps et Président du Jury de "
+                        "l'Examen d'État, certifie que ",
+                  ),
+                  TextSpan(text: "$nomme "),
+                  gras(nom),
+                  TextSpan(text: ", $naissance à "),
+                  gras(lieu),
+                  const TextSpan(text: " le "),
+                  gras(dateNaissanceCourte),
+                  const TextSpan(text: ", finaliste de l'établissement "),
+                  gras(ecole),
+                  const TextSpan(text: ", implanté dans la Province de "),
+                  gras(province),
+                  const TextSpan(text: ", a réussi à l'Examen d'État, session "),
+                  gras(annee),
+                  const TextSpan(text: ", en Section "),
+                  gras(section),
+                  const TextSpan(text: ", Option "),
+                  gras(option),
+                  const TextSpan(text: ", avec "),
+                  gras(".... %"),
+                  const TextSpan(
+                    text:
+                        " des points et que de ce fait, le diplôme d'État lui a été délivré le ",
+                  ),
+                  gras(dateDelivrance),
+                  const TextSpan(text: "."),
+                ]),
+                const SizedBox(height: 8),
+                Text(
+                  "La présente est établie en faveur $susnomme pour servir "
+                  "et faire valoir ce que de droit après constat de la perte "
+                  "de l'original de son Diplôme.",
+                  style: const TextStyle(fontSize: 16, height: 1.5),
+                ),
+              ] else if (estAQuiDeDroit) ...[
+                concerneDiplomes(),
+                const SizedBox(height: 10),
+                paragraphe([
+                  const TextSpan(text: "Je soussigné "),
+                  gras("Hubert KIMBONZA SEFU"),
+                  const TextSpan(
+                    text:
+                        ", Inspecteur Général de l'Éducation Nationale et Nouvelle "
+                        "Citoyenneté, Chef de Corps et Président du Jury en "
+                        "République Démocratique du Congo, confirme par la présente que ",
+                  ),
+                  gras("certains diplômes d'Etat"),
+                  const TextSpan(
+                    text:
+                        " de la session susmentionnée ne sont pas encore rédigés "
+                        "à ce jour, ceci pour des raisons à la fois techniques et "
+                        "administratives.",
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                paragraphe([
+                  const TextSpan(text: "Cette situation concerne "),
+                  italique("mutatis mutandis"),
+                  TextSpan(text: " $nomme "),
+                  gras(nom),
+                  TextSpan(text: ", $naissance à "),
+                  gras(lieu),
+                  const TextSpan(text: ", le "),
+                  gras(dateNaissanceLongue),
+                  const TextSpan(text: ", qui a réussi avec "),
+                  gras(".... %"),
+                  const TextSpan(text: " des points en Section "),
+                  gras(section),
+                  const TextSpan(text: ", Option "),
+                  gras(option),
+                  const TextSpan(text: ", finaliste de l'établissement "),
+                  gras(ecole),
+                  TextSpan(text: ", implanté dans la $provinceLabel"),
+                  gras(province),
+                  const TextSpan(text: "."),
+                ]),
+                const SizedBox(height: 8),
+                const Text(
+                  "En outre, je confirme que cette situation sera normalisée dans "
+                  "le meilleur délai aussi bien en faveur de tous les autres "
+                  "impétrants concernés.",
+                  style: TextStyle(fontSize: 16, height: 1.5),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  "La présente est établie à la demande $demandePronom pour "
+                  "servir et faire valoir ce que de droit.",
+                  style: const TextStyle(fontSize: 16, height: 1.5),
+                ),
+              ] else ...[
+                Text(
+                  "Je soussigné(e), autorité compétente du Ministère de "
+                  "l'Éducation Nationale et Nouvelle Citoyenneté, certifie que "
+                  "la demande de $type enregistrée sous la référence $reference "
+                  "a été examinée et validée.",
+                  style: const TextStyle(fontSize: 16, height: 1.5),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  "Bénéficiaire : $nom, né(e) à $lieu le $dateNaissance.",
+                  style: const TextStyle(fontSize: 16, height: 1.5),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  "Établissement : $ecole — Option : $option — "
+                  "Année scolaire : $annee.",
+                  style: const TextStyle(fontSize: 16, height: 1.5),
+                ),
+              ],
+              const SizedBox(height: 26),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Image.asset(
+                    "assets/cachet_inspection_generale.png",
+                    width: cachetTaille,
+                    height: cachetTaille,
+                    fit: BoxFit.contain,
+                  ),
+                  const SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        "Fait à Kinshasa, le "
+                        "${dateAffichee.isEmpty ? DateTime.now().year : dateAffichee}",
+                        style: const TextStyle(fontSize: 15),
+                      ),
+                      const SizedBox(height: 3),
+                      const Text(
+                        "Hubert KIMBONZA SEFU",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Text(
+                        "Inspecteur Général, Chef de Corps",
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 3),
+                      Image.asset(
+                        "assets/signature_inspection_generale.png",
+                        width: signatureLargeur,
+                        height: signatureHauteur,
+                        fit: BoxFit.contain,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const Spacer(),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.grey.shade300),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: QrImageView(
+                    data: qrData,
+                    version: QrVersions.auto,
+                    size: 105,
+                    padding: EdgeInsets.zero,
+                    backgroundColor: Colors.white,
+                    errorCorrectionLevel: QrErrorCorrectLevel.M,
+                    eyeStyle: const QrEyeStyle(
+                      eyeShape: QrEyeShape.square,
+                      color: Colors.black,
+                    ),
+                    dataModuleStyle: const QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+      );
+    }
+
+    final screenWidth = MediaQuery.of(context).size.width;
+    final previewWidth = (screenWidth / 3).clamp(260.0, 700.0).toDouble();
+    final pagePreview = buildDocumentPage();
+
+    void openPreview() {
+      showDialog<void>(
+        context: context,
+        builder: (context) {
+          final size = MediaQuery.of(context).size;
+          return Dialog(
+            insetPadding: const EdgeInsets.all(24),
+            child: SizedBox(
+              width: (size.width * 0.78).clamp(320.0, 920.0).toDouble(),
+              height: size.height * 0.92,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            "Aperçu du document (A4${paysage ? ' paysage' : ''}) — pincez ou utilisez la molette pour zoomer",
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: "Fermer",
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: InteractiveViewer(
+                        minScale: 0.5,
+                        maxScale: 4,
+                        boundaryMargin: const EdgeInsets.all(80),
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.contain,
+                            child: buildDocumentPage(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Center(
+          child: Tooltip(
+            message: "Cliquer pour agrandir",
+            child: InkWell(
+              borderRadius: BorderRadius.circular(4),
+              onTap: openPreview,
+              child: Container(
+                width: previewWidth,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(4),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withAlpha(35),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: AspectRatio(
+                  aspectRatio: pageAspect,
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: pagePreview,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: openPreview,
+              icon: const Icon(Icons.zoom_in),
+              label: const Text("Agrandir"),
+            ),
+            ElevatedButton.icon(
+              onPressed: publicUrl.isEmpty || !valide
+                  ? null
+                  : () => _launchDocumentUrl("$publicUrl?print=1"),
+              icon: const Icon(Icons.print_outlined),
+              label: const Text("Imprimer / Ouvrir"),
+            ),
+            OutlinedButton.icon(
+              onPressed:
+                  publicUrl.isEmpty ? null : () => _copyLink(publicUrl),
+              icon: const Icon(Icons.copy_outlined),
+              label: const Text("Copier le lien"),
+            ),
+            OutlinedButton.icon(
+              onPressed:
+                  qrUrl.isEmpty ? null : () => _launchDocumentUrl(qrUrl),
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text("Ouvrir le QR code"),
+            ),
+          ],
+        ),
+        if (!valide)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              "Validez la demande pour activer l'impression et le lien public.",
+              style: TextStyle(fontSize: 12, color: Colors.orange.shade800),
+            ),
+          ),
       ],
     );
   }
@@ -508,6 +1651,38 @@ class _DetailsDemandeState extends State<DetailsDemande> {
       _FieldValue("Nom de la mère", demandeText(document, ['nommere'])),
       _FieldValue("Province d'origine", demandeText(document, ['provinceOrigine'])),
       _FieldValue("Matricule", demandeText(document, ['matricule'])),
+    ];
+  }
+
+  List<_FieldValue> _deposantFields(Map<String, dynamic> document) {
+    final type = demandeText(document, ['demandeurType']).toLowerCase();
+    final assiste = type == 'assiste' || type == 'assisté';
+    return [
+      _FieldValue(
+        "Mode de dépôt",
+        assiste
+            ? "Se fait assister"
+            : (type == 'lui_meme' ? "Lui-même" : "Lui-même (non précisé)"),
+      ),
+      if (assiste) ...[
+        _FieldValue("Nom de l'assistant", demandeText(document, ['assistantNom'])),
+        _FieldValue(
+          "Post-nom de l'assistant",
+          demandeText(document, ['assistantPostnom']),
+        ),
+        _FieldValue(
+          "Prénom de l'assistant",
+          demandeText(document, ['assistantPrenom']),
+        ),
+        _FieldValue(
+          "Téléphone de l'assistant",
+          demandeText(document, ['assistantTelephone']),
+        ),
+        _FieldValue(
+          "Affinité",
+          demandeText(document, ['assistantAffinite']),
+        ),
+      ],
     ];
   }
 

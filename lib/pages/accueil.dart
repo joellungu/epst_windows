@@ -2,6 +2,7 @@ import 'package:educ_app_admin/main.dart';
 import 'package:educ_app_admin/pages/chat/ConversationList.dart';
 import 'package:educ_app_admin/pages/classes/classe.dart';
 import 'package:educ_app_admin/pages/cours/scorm_progression_eleves.dart';
+import 'package:educ_app_admin/pages/demande_documents/admin_documents.dart';
 import 'package:educ_app_admin/pages/demande_documents/demande_documents.dart';
 import 'package:educ_app_admin/pages/document_officiel/arretes_ministeriel.dart';
 import 'package:educ_app_admin/pages/document_officiel/message_phonique.dart';
@@ -112,13 +113,20 @@ class _Accueil extends State<Accueil> {
       {
         "titre": "Demandes et services",
         "options": _options([
-          if (_is([0, 2, 3]))
+          if (_is([0, 2]))
             {
               "nom": "MGP plainte orientation",
               "icon": Icons.support_agent
             },
-          if (_is([0, 1, 7, 9, 10]))
+          if (_is([0, 3]))
+            {
+              "nom": "Superviseur MGP",
+              "icon": Icons.supervisor_account_outlined
+            },
+          if (_is([0, 1, 7, 9, 10, 22]))
             {"nom": "Demande Documents", "icon": Icons.folder_copy_outlined},
+          if (_is([0, 22]))
+            {"nom": "Admin Documents", "icon": Icons.insights_outlined},
           if (_is([0, 1, 7, 8, 14, 15]))
             {"nom": "Transferts eleves", "icon": Icons.swap_horiz},
           if (_is([0, 6]))
@@ -220,10 +228,25 @@ class _Accueil extends State<Accueil> {
         setState(() => aff = LiveSessionsAdminScreen(widget.u));
         break;
       case "MGP plainte orientation":
-        setState(() => aff = Plainte(widget.u['role']));
+        setState(() => aff = Plainte(
+              widget.u['role'],
+              key: const ValueKey('mgp-orientation'),
+              user: widget.u,
+            ));
+        break;
+      case "Superviseur MGP":
+        setState(() => aff = Plainte(
+              widget.u['role'],
+              key: const ValueKey('mgp-superviseur'),
+              user: widget.u,
+              adminMode: true,
+            ));
         break;
       case "Demande Documents":
         setState(() => aff = DemandeDocuments(widget.u));
+        break;
+      case "Admin Documents":
+        setState(() => aff = AdminDocumentsPage(user: widget.u));
         break;
       case "Chat archive":
         setState(
@@ -397,7 +420,7 @@ class _Accueil extends State<Accueil> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.start,
                           children: [
-                            Text(roleLabel(widget.u['role'])),
+                            Text(roleLabelAvecCode(widget.u['role'])),
                           ],
                         ),
                       ),

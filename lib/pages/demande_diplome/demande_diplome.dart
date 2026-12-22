@@ -15,7 +15,8 @@ class DemandeDiplomes extends GetView<DemandeDiplomesController> {
   //
   List types = [
     "Diplôme d'etat",
-    "Diplôme d'aptitude profesionnel",
+    "Diplôme d'aptitude professionnelle",
+    "Brevet de spécialisation professionnelle et pédagogique",
     "Brevet professionnel",
     "Attestation reussite (EXETAT)",
   ];
