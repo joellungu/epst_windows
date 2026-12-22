@@ -7,10 +7,19 @@ import 'package:http/http.dart' as http;
 
 class Connexion {
   //
-  // static var lien = 'http://localhost:8080/';
+  static const String _apiBaseParDefaut =
+      'https://educ-app-serveur-43d00822f87c.herokuapp.com/';
+  static const String _apiBaseConfiguree = String.fromEnvironment(
+    'EPST_API_BASE_URL',
+    defaultValue: _apiBaseParDefaut,
+  );
+  static var lien = _apiBaseConfiguree.endsWith('/')
+      ? _apiBaseConfiguree
+      : '$_apiBaseConfiguree/';
+  // Pour tester avec le serveur Quarkus local :
+  // flutter run -d windows --dart-define=EPST_API_BASE_URL=http://localhost:8080/
   // static var ws = 'localhost:8080/';
   //
-  static var lien = 'https://educ-app-serveur-43d00822f87c.herokuapp.com/';
   static var lien2 = 'https://smartkelasi-7109ee9b9b9b.herokuapp.com/';
   static var ws = 'educ-app-serveur-43d00822f87c.herokuapp.com/';
   //
@@ -161,10 +170,7 @@ class Connexion {
           return {"ok": true, "user": user};
         }
       }
-      return {
-        "ok": false,
-        "message": "Matricule ou mot de passe incorrect."
-      };
+      return {"ok": false, "message": "Matricule ou mot de passe incorrect."};
     } on TimeoutException {
       return {
         "ok": false,
@@ -179,10 +185,7 @@ class Connexion {
       };
     } catch (e) {
       print("Erreur ancien endpoint: $e");
-      return {
-        "ok": false,
-        "message": "Matricule ou mot de passe incorrect."
-      };
+      return {"ok": false, "message": "Matricule ou mot de passe incorrect."};
     }
   }
 

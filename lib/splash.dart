@@ -52,20 +52,23 @@ class Splash extends StatelessWidget {
     });
   }
   //
-  load() async {
-    var a = await rootBundle.loadString("assets/antenne.txt");
-    List la = a.split('\n');
-    int x = 0;
-    for (String e in la) {
-      //print("la valeur: $e");
-      //t++;
-      if (e.split(';').length > 2) {
-        liste_antennes.add({
-          "antenne": e.split(';')[1],
-          "code": e.split(';')[2],
-          "province": e.split(';')[3]
-        });
+  Future<void> load() async {
+    try {
+      final a = await rootBundle.loadString("assets/antenne.txt");
+      liste_antennes.clear();
+      for (final ligne in a.split('\n')) {
+        final parts = ligne.trim().split(';');
+        if (parts.length >= 4) {
+          liste_antennes.add({
+            "antenne": parts[1],
+            "code": parts[2],
+            "province": parts[3],
+          });
+        }
       }
+    } catch (e) {
+      // Ne jamais bloquer le demarrage si l'asset est absent ou illisible.
+      debugPrint("Chargement de assets/antenne.txt impossible : $e");
     }
   }
 

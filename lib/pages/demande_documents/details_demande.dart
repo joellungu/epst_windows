@@ -258,6 +258,9 @@ Widget _construirePageFondDocument(
       (typeLower.contains("certificat d'aptitude") ||
               typeLower.contains("certificat d'aptitude")) &&
           typeLower.contains('enseignement');
+  final estNouveauDocument = estDiplomeAptitude ||
+      estBrevetSpecialisation ||
+      estCertificatAptitude;
 
   final String fond;
   if (estDiplomeAptitude) {
@@ -384,6 +387,9 @@ Widget _construirePageFondDocument(
       : estBrevetSpecialisation
           ? const [738.0, 614.0, 66.0, 80.0]
           : const [736.0, 613.0, 65.0, 80.0];
+  final qrBox = estDiplomeAptitude
+      ? const [76.0, 584.0, 82.0]
+      : const [40.0, 736.0, 64.0];
   final hasPhoto = document['hasPhoto'] != false;
   final photoUrl =
       "${Connexion.lien}documentscolaire/piecejointe/${document['id']}";
@@ -457,17 +463,17 @@ Widget _construirePageFondDocument(
               ),
             );
           }),
-          if (estDiplomeAptitude)
+          if (estNouveauDocument)
             Positioned(
-              left: 76,
-              top: 584,
-              width: 82,
-              height: 82,
+              left: qrBox[0],
+              top: qrBox[1],
+              width: qrBox[2],
+              height: qrBox[2],
               child: Container(
                 color: Colors.white,
                 child: QrImageView(
                   data: qrData,
-                  size: 82,
+                  size: qrBox[2],
                   padding: EdgeInsets.zero,
                   backgroundColor: Colors.white,
                   errorCorrectionLevel: QrErrorCorrectLevel.M,
@@ -575,6 +581,10 @@ class _DetailsDemandeState extends State<DetailsDemande> {
     final ecole = demandeText(document, ['ecole'], fallback: 'Ecole non renseignee');
     final annee = demandeText(document, ['annee']);
     final hasPhoto = document['hasPhoto'] != false;
+    final typeDemandeur = demandeText(document, ['demandeurType']).toLowerCase();
+    final estAssiste = typeDemandeur.contains('assist') ||
+        demandeText(document, ['assistantNom']).isNotEmpty;
+    final hasProcuration = document['hasProcuration'] == true;
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -659,6 +669,24 @@ class _DetailsDemandeState extends State<DetailsDemande> {
           title: "Déposant de la demande",
           child: _KeyValueGrid(values: _deposantFields(document)),
         ),
+        if (estAssiste || hasProcuration) ...[
+          const SizedBox(height: 16),
+          _InfoSection(
+            title: "Procuration",
+            child: _ProcurationPreview(
+              id: document['id'],
+              hasProcuration: hasProcuration,
+              ext: demandeText(document, ['procurationExt']),
+              nom: demandeText(document, ['procurationNom']),
+              url: demandeText(
+                document,
+                ['procurationUrl'],
+                fallback:
+                    "${Connexion.lien}documentscolaire/procuration/${document['id']}",
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         _InfoSection(
           title: "Informations scolaires et document",
@@ -1860,6 +1888,231 @@ class _KeyValueGrid extends StatelessWidget {
                 ),
               )
               .toList(),
+        );
+      },
+    );
+  }
+}
+
+class _ProcurationPreview extends StatelessWidget {
+  const _ProcurationPreview({
+    required this.id,
+    required this.hasProcuration,
+    required this.ext,
+    required this.nom,
+    required this.url,
+  });
+
+  final dynamic id;
+  final bool hasProcuration;
+  final String ext;
+  final String nom;
+  final String url;
+
+  bool get _estPdf {
+    final extension = ext.toLowerCase();
+    final nomFichier = nom.toLowerCase();
+    return extension.contains('pdf') || nomFichier.endsWith('.pdf');
+  }
+
+  Future<void> _ouvrirPdf(BuildContext context) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Impossible d'ouvrir la procuration."),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!hasProcuration) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.red.shade50,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.red.shade100),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.warning_amber_rounded,
+              color: Colors.red.shade700,
+              size: 22,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                "Aucune procuration jointe. Une procuration (photo ou PDF) est "
+                "obligatoire pour une demande déposée par un tiers.",
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: Colors.red.shade900,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_estPdf) {
+      final nomAffiche = nom.isEmpty ? "Procuration.pdf" : nom;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade50,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                Icons.picture_as_pdf_outlined,
+                color: Colors.red.shade700,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nomAffiche,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    "Document PDF",
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () => _ouvrirPdf(context),
+              icon: const Icon(Icons.open_in_new, size: 17),
+              label: const Text("Ouvrir"),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final nomAffiche = nom.isEmpty ? "Photo de procuration" : nom;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          height: 260,
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: Colors.grey.shade100,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: InkWell(
+            onTap: () => _showFullImage(context),
+            child: Image.network(
+              url,
+              fit: BoxFit.contain,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return const Center(child: CircularProgressIndicator());
+              },
+              errorBuilder: (context, error, stackTrace) => Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.broken_image_outlined,
+                      size: 40,
+                      color: Colors.grey.shade500,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      "Impossible de charger la procuration.",
+                      style: TextStyle(color: Colors.grey.shade700),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          "$nomAffiche — cliquez sur l'image pour l'agrandir.",
+          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+        ),
+      ],
+    );
+  }
+
+  void _showFullImage(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          backgroundColor: Colors.black,
+          insetPadding: const EdgeInsets.all(24),
+          child: Stack(
+            children: [
+              InteractiveViewer(
+                minScale: 0.5,
+                maxScale: 4,
+                child: Center(
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        "Impossible de charger l'image.",
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

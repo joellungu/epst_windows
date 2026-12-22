@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import 'demande_documents_controller.dart';
 import 'details_demande.dart';
+import 'resultat_demande_validation_dialog.dart';
 
 class DemandeDocuments extends StatefulWidget {
   final Map user;
@@ -208,6 +209,27 @@ class _DemandeDocumentsState extends State<DemandeDocuments> {
     if (current == null) return false;
 
     try {
+      if (status == 1 &&
+          documentRequiertResultat(
+            demandeText(current, ['documenrDemande']),
+          )) {
+        final validation =
+            await _controller.fetchValidationResultat(current['id']);
+        if (!mounted) return false;
+        if (validation?['action'] != 'APPROUVER') {
+          final resultatValide = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (context) => ResultatDemandeValidationDialog(
+              controller: _controller,
+              document: current,
+              user: widget.user,
+            ),
+          );
+          if (resultatValide != true) return false;
+        }
+      }
+
       final result = await _controller.envoyerDecision(
         id: current['id'],
         status: status,

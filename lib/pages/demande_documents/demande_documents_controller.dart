@@ -20,7 +20,7 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
     final Response response = await requete.getEs(path);
 
     if (!response.isOk) {
-      throw Exception("Serveur ${response.statusCode}");
+      throw Exception("GET $path : HTTP ${response.statusCode}");
     }
 
     dynamic body = response.body;
@@ -40,7 +40,8 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
     change([], status: RxStatus.loading());
     try {
       final list = await fetchDemandes(province);
-      change(list, status: list.isEmpty ? RxStatus.empty() : RxStatus.success());
+      change(list,
+          status: list.isEmpty ? RxStatus.empty() : RxStatus.success());
     } catch (_) {
       change([], status: RxStatus.empty());
     }
@@ -49,7 +50,8 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
   Future<List<String>> fetchTypesDocuments() async {
     final Response response = await requete.getEs("documentscolaire/types");
     if (!response.isOk) {
-      throw Exception("Serveur ${response.statusCode}");
+      throw Exception(
+          "GET documentscolaire/types : HTTP ${response.statusCode}");
     }
     dynamic body = response.body;
     if (body is String) {
@@ -107,8 +109,7 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
     final schools = <String>[];
     for (final item in body) {
       if (item is! Map) continue;
-      final name =
-          (item['nomEcole'] ?? item['nom'] ?? '').toString().trim();
+      final name = (item['nomEcole'] ?? item['nom'] ?? '').toString().trim();
       if (name.isNotEmpty && seen.add(name.toLowerCase())) {
         schools.add(name);
       }
@@ -137,14 +138,17 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
       // Le serveur web des ecoles est indisponible : on continue.
     }
 
-    final schools = combined.where((school) => school.trim().isNotEmpty).toList()
+    final schools = combined
+        .where((school) => school.trim().isNotEmpty)
+        .toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     _ecolesCache = schools;
     return List<String>.from(schools);
   }
 
   Future<Map<String, dynamic>?> fetchDossier(dynamic id) async {
-    final Response response = await requete.getEs("documentscolaire/dossier/$id");
+    final Response response =
+        await requete.getEs("documentscolaire/dossier/$id");
     if (!response.isOk) {
       return null;
     }
@@ -186,9 +190,10 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
   }
 
   Future<List<Map<String, dynamic>>> fetchTarifsDocuments() async {
-    final Response response = await requete.getEs("documentscolaire/tarifs");
+    const path = "documentscolaire/tarifs";
+    final Response response = await requete.getEs(path);
     if (!response.isOk) {
-      throw Exception("Serveur ${response.statusCode}");
+      throw Exception(_httpError("GET", path, response));
     }
     dynamic body = response.body;
     if (body is String) {
@@ -205,15 +210,29 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
 
   Future<bool> enregistrerTarifsDocuments(
       List<Map<String, dynamic>> tarifs) async {
-    final Response response =
-        await requete.putEs("documentscolaire/tarifs", tarifs);
+    const path = "documentscolaire/tarifs";
+    final Response response = await requete.putEs(path, tarifs);
+    if (!response.isOk) {
+      throw Exception(_httpError("PUT", path, response));
+    }
     return response.isOk;
   }
 
+  String _httpError(String method, String path, Response response) {
+    final status = response.statusCode ?? 0;
+    final rawDetail = response.body?.toString().trim() ?? '';
+    final detail = rawDetail.isEmpty
+        ? ''
+        : ' — ${rawDetail.length > 240 ? '${rawDetail.substring(0, 240)}…' : rawDetail}';
+    return '$method $path : HTTP $status$detail';
+  }
+
   Future<List<Map<String, dynamic>>> fetchHistoriqueGlobal() async {
-    final Response response = await requete.getEs("documentscolaire/historique/all");
+    final Response response =
+        await requete.getEs("documentscolaire/historique/all");
     if (!response.isOk) {
-      throw Exception("Serveur ${response.statusCode}");
+      throw Exception(
+          "GET documentscolaire/historique/all : HTTP ${response.statusCode}");
     }
     dynamic body = response.body;
     if (body is String) {
@@ -226,6 +245,80 @@ class DemandeDocumentsController extends GetxController with StateMixin<List> {
           .toList();
     }
     return [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchImportsResultats({
+    required String typeDocument,
+    required String annee,
+  }) async {
+    final query = Uri(queryParameters: {
+      'typeDocument': typeDocument,
+      'annee': annee,
+    }).query;
+    final path = 'documentscolaire/resultats/imports?$query';
+    final Response response = await requete.getEs(path);
+    if (!response.isOk) throw Exception(_httpError('GET', path, response));
+    dynamic body = response.body;
+    if (body is String) body = jsonDecode(body);
+    if (body is List) {
+      return body
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    }
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCandidatsResultats({
+    required dynamic documentId,
+    required dynamic importId,
+  }) async {
+    final path = 'documentscolaire/resultats/demandes/$documentId/candidats'
+        '?importId=$importId';
+    final Response response = await requete.getEs(path);
+    if (!response.isOk) throw Exception(_httpError('GET', path, response));
+    dynamic body = response.body;
+    if (body is String) body = jsonDecode(body);
+    if (body is List) {
+      return body
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> fetchValidationResultat(
+      dynamic documentId) async {
+    final path = 'documentscolaire/resultats/demandes/$documentId/validation';
+    final Response response = await requete.getEs(path);
+    if (response.statusCode == 204) return null;
+    if (!response.isOk) throw Exception(_httpError('GET', path, response));
+    dynamic body = response.body;
+    if (body is String && body.trim().isNotEmpty) body = jsonDecode(body);
+    return body is Map ? Map<String, dynamic>.from(body) : null;
+  }
+
+  Future<Map<String, dynamic>> enregistrerValidationResultat({
+    required dynamic documentId,
+    required dynamic importId,
+    required dynamic ligneId,
+    required String action,
+    required String acteur,
+    String raison = '',
+  }) async {
+    final path = 'documentscolaire/resultats/demandes/$documentId/validation';
+    final Response response = await requete.postEs(path, {
+      'importId': importId,
+      'ligneId': ligneId,
+      'action': action,
+      'acteur': acteur,
+      'raison': raison,
+    });
+    if (!response.isOk) throw Exception(_httpError('POST', path, response));
+    dynamic body = response.body;
+    if (body is String && body.trim().isNotEmpty) body = jsonDecode(body);
+    return body is Map ? Map<String, dynamic>.from(body) : <String, dynamic>{};
   }
 
   // Compatibilite avec les anciens ecrans (DetailsDiplome).

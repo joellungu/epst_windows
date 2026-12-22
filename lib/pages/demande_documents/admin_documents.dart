@@ -1,7 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:educ_app_admin/pages/demande_documents/demande_documents_controller.dart';
 import 'package:educ_app_admin/pages/demande_documents/details_demande.dart';
+import 'package:educ_app_admin/pages/demande_documents/document_stats.dart';
+import 'package:educ_app_admin/pages/demande_documents/resultats_import_page.dart';
+import 'package:educ_app_admin/pages/demande_documents/resultat_demande_validation_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -23,19 +24,23 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
   final Map<String, TextEditingController> _prixControllers = {};
   final TextEditingController _rechercheActivite = TextEditingController();
   final TextEditingController _rechercheDemande = TextEditingController();
+  final ScrollController _statsScrollController = ScrollController();
 
   bool _chargement = true;
   bool _sauvegardeTarifs = false;
   bool _chargementDossier = false;
-  String? _erreur;
+  String? _erreurChargementTarifs;
+  String? _erreurDemandes;
   String _filtreStatut = '';
   String _filtreType = '';
   String _filtreEcole = '';
   String _filtreProvince = '';
   String _filtreDeposant = '';
+  String _filtreResultat = '';
   dynamic _selectedId;
   Map<String, dynamic>? _dossierDocument;
   List<Map<String, dynamic>> _historiqueSelectionne = [];
+  int _onglet = 0;
 
   @override
   void initState() {
@@ -53,6 +58,7 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
     }
     _rechercheActivite.dispose();
     _rechercheDemande.dispose();
+    _statsScrollController.dispose();
     super.dispose();
   }
 
@@ -60,38 +66,66 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
     if (mounted) {
       setState(() {
         _chargement = true;
-        _erreur = null;
+        _erreurDemandes = null;
       });
     }
+    List<Map<String, dynamic>> demandes = [];
+    String? erreurDemandes;
     try {
-      final demandes = await _controller.fetchDemandes('');
-      final tarifs = await _controller.fetchTarifsDocuments();
-      List<Map<String, dynamic>> historique = [];
-      try {
-        historique = await _controller.fetchHistoriqueGlobal();
-      } catch (_) {
-        historique = [];
-      }
-      if (!mounted) return;
-      _mettreAJourTarifs(tarifs);
-      setState(() {
-        _demandes = demandes;
-        _historique = historique;
-        _chargement = false;
-      });
+      demandes = await _controller.fetchDemandes('');
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _chargement = false;
-        _erreur = "Chargement impossible : $e";
-      });
+      erreurDemandes = "Chargement des demandes impossible : $e";
     }
+
+    List<Map<String, dynamic>> tarifs;
+    String? erreurChargementTarifs;
+    try {
+      tarifs = await _controller.fetchTarifsDocuments();
+    } catch (e) {
+      // Garder les tarifs modifiables pendant que l'API est indisponible.
+      erreurChargementTarifs = e.toString();
+      List<String> types = [];
+      try {
+        types = await _controller.fetchTypesDocuments();
+      } catch (_) {
+        types = [];
+      }
+      if (types.isEmpty) {
+        types = demandes
+            .map((demande) => _textValue(demande, ['documenrDemande']))
+            .where((type) => type.isNotEmpty)
+            .toSet()
+            .toList();
+      }
+      tarifs = types
+          .map((type) => <String, dynamic>{
+                'typeDocument': type,
+                'prix': type.toLowerCase().contains('performance') ? 1.0 : 8.0,
+              })
+          .toList();
+    }
+    List<Map<String, dynamic>> historique = [];
+    try {
+      historique = await _controller.fetchHistoriqueGlobal();
+    } catch (_) {
+      historique = [];
+    }
+    if (!mounted) return;
+    _mettreAJourTarifs(tarifs);
+    setState(() {
+      _demandes = demandes;
+      _historique = historique;
+      _erreurChargementTarifs = erreurChargementTarifs;
+      _erreurDemandes = erreurDemandes;
+      _chargement = false;
+    });
   }
 
   void _mettreAJourTarifs(List<Map<String, dynamic>> tarifs) {
     _tarifs = tarifs;
     final types = tarifs
-        .map((tarif) => '${tarif['typeDocument'] ?? tarif['type'] ?? ''}'.trim())
+        .map(
+            (tarif) => '${tarif['typeDocument'] ?? tarif['type'] ?? ''}'.trim())
         .where((type) => type.isNotEmpty)
         .toSet();
     for (final key in _prixControllers.keys.toList()) {
@@ -104,9 +138,7 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
       if (type.isEmpty) continue;
       final prix = tarif['prix'];
       final texte = prix is num
-          ? (prix == prix.roundToDouble()
-              ? '${prix.toInt()}'
-              : '$prix')
+          ? (prix == prix.roundToDouble() ? '${prix.toInt()}' : '$prix')
           : '$prix';
       final controller =
           _prixControllers.putIfAbsent(type, () => TextEditingController());
@@ -131,7 +163,8 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
     for (final tarif in _tarifs) {
       final type = '${tarif['typeDocument'] ?? tarif['type'] ?? ''}'.trim();
       if (type.isEmpty) continue;
-      final texte = (_prixControllers[type]?.text ?? '').trim().replaceAll(',', '.');
+      final texte =
+          (_prixControllers[type]?.text ?? '').trim().replaceAll(',', '.');
       final prix = double.tryParse(texte);
       if (prix == null || prix < 0) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -150,9 +183,18 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
       final ok = await _controller.enregistrerTarifsDocuments(payload);
       if (!mounted) return;
       if (ok) {
-        final tarifs = await _controller.fetchTarifsDocuments();
+        var tarifs = payload;
+        try {
+          tarifs = await _controller.fetchTarifsDocuments();
+        } catch (_) {
+          // L'enregistrement a réussi : conserver les valeurs envoyées si le
+          // rafraîchissement de la liste échoue momentanément.
+        }
         if (!mounted) return;
-        setState(() => _mettreAJourTarifs(tarifs));
+        setState(() {
+          _mettreAJourTarifs(tarifs);
+          _erreurChargementTarifs = null;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text("Prix des documents enregistrés."),
@@ -181,23 +223,6 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
     }
   }
 
-  DateTime? _parseDate(String raw) {
-    final texte = raw.trim();
-    if (texte.isEmpty) return null;
-    final direct = DateTime.tryParse(texte);
-    if (direct != null) return direct;
-    final parts = texte.split('/');
-    if (parts.length >= 3) {
-      final jour = int.tryParse(parts[0]);
-      final mois = int.tryParse(parts[1]);
-      final annee = int.tryParse(parts[2].substring(0, parts[2].length >= 4 ? 4 : parts[2].length));
-      if (jour != null && mois != null && annee != null) {
-        return DateTime(annee, mois, jour);
-      }
-    }
-    return null;
-  }
-
   int _intValue(dynamic value) {
     if (value is int) return value;
     if (value is num) return value.toInt();
@@ -216,64 +241,200 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 4,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF4F7FB),
-        appBar: AppBar(
-          title: const Text(
-            "Admin Documents",
-            style: TextStyle(fontWeight: FontWeight.w800),
+    return ColoredBox(
+      color: const Color(0xFFF7F9FC),
+      child: Column(
+        children: [
+          _buildTopBar(),
+          Expanded(
+            child: _chargement
+                ? const Center(child: CircularProgressIndicator())
+                : _buildContenuOnglet(),
           ),
-          backgroundColor: Colors.white,
-          foregroundColor: const Color(0xFF0D47A1),
-          elevation: 0,
-          actions: [
-            IconButton(
-              tooltip: "Actualiser",
-              onPressed: _charger,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-          bottom: const TabBar(
-            labelColor: Color(0xFF0D47A1),
-            indicatorColor: Color(0xFF0D47A1),
-            tabs: [
-              Tab(icon: Icon(Icons.folder_copy_rounded), text: "Demandes"),
-              Tab(icon: Icon(Icons.insights_rounded), text: "Statistiques"),
-              Tab(icon: Icon(Icons.price_change_rounded), text: "Tarifs"),
-              Tab(icon: Icon(Icons.history_rounded), text: "Activité"),
-            ],
-          ),
-        ),
-        body: _chargement
-            ? const Center(child: CircularProgressIndicator())
-            : _erreur != null
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.cloud_off, size: 42, color: Colors.grey.shade500),
-                        const SizedBox(height: 10),
-                        Text(_erreur!),
-                        const SizedBox(height: 10),
-                        OutlinedButton(
-                          onPressed: _charger,
-                          child: const Text("Réessayer"),
-                        ),
-                      ],
-                    ),
-                  )
-                : TabBarView(
-                    children: [
-                      _buildDemandes(),
-                      _buildStats(),
-                      _buildTarifs(),
-                      _buildActivite(),
-                    ],
-                  ),
+        ],
       ),
     );
+  }
+
+  Widget _buildTopBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: const Border(
+          bottom: BorderSide(color: Color(0xFFE2EAF6)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFDBEAFE)),
+                ),
+                child: const Icon(
+                  Icons.folder_copy_outlined,
+                  size: 20,
+                  color: Color(0xFF1D4ED8),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Gestion des documents",
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F2A4A),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "Demandes, tarifs et activité administrative",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: "Actualiser",
+                onPressed: _charger,
+                icon: const Icon(Icons.refresh_rounded),
+                color: const Color(0xFF1D4ED8),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _NavPill(
+                icon: Icons.folder_copy_rounded,
+                label: "Demandes",
+                badge: '${_demandes.length}',
+                selected: _onglet == 0,
+                onTap: () => setState(() => _onglet = 0),
+              ),
+              _NavPill(
+                icon: Icons.insights_rounded,
+                label: "Statistiques",
+                selected: _onglet == 1,
+                onTap: () => setState(() => _onglet = 1),
+              ),
+              _NavPill(
+                icon: Icons.price_change_rounded,
+                label: "Tarifs",
+                selected: _onglet == 2,
+                onTap: () => setState(() => _onglet = 2),
+              ),
+              _NavPill(
+                icon: Icons.history_rounded,
+                label: "Activité",
+                badge: '${_historique.length}',
+                selected: _onglet == 3,
+                onTap: () => setState(() => _onglet = 3),
+              ),
+              _NavPill(
+                icon: Icons.table_view_rounded,
+                label: "Résultats",
+                selected: _onglet == 4,
+                onTap: () => setState(() => _onglet = 4),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErreur(String message) {
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withAlpha(12),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEF4444).withAlpha(20),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.cloud_off_rounded,
+                size: 28,
+                color: Color(0xFFEF4444),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFF334155),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _charger,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text("Réessayer"),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContenuOnglet() {
+    switch (_onglet) {
+      case 1:
+        return _buildStats();
+      case 2:
+        return _buildTarifs();
+      case 3:
+        return _buildActivite();
+      case 4:
+        return ResultatsImportPage(
+          key: const ValueKey('admin-documents-resultats'),
+          demandes: _demandes,
+          user: widget.user,
+          onChanged: _charger,
+        );
+      default:
+        return _erreurDemandes == null
+            ? _buildDemandes()
+            : _buildErreur(_erreurDemandes!);
+    }
   }
 
   Map<String, dynamic>? get _documentSelectionne {
@@ -314,6 +475,22 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
         if (_filtreDeposant == 'assiste' && !assiste) return false;
         if (_filtreDeposant == 'lui_meme' && assiste) return false;
       }
+      if (_filtreResultat.isNotEmpty) {
+        final typeDocument = _textValue(demande, ['documenrDemande']);
+        final resultatRequis =
+            demande['resultatRequis'] == true ||
+                documentRequiertResultat(typeDocument);
+        final resultatValide = demande['resultatValide'] == true;
+        if (_filtreResultat == 'requis' && !resultatRequis) return false;
+        if (_filtreResultat == 'a_comparer' &&
+            !(resultatRequis && statut == 0 && !resultatValide)) {
+          return false;
+        }
+        if (_filtreResultat == 'valide' &&
+            !(resultatRequis && resultatValide)) {
+          return false;
+        }
+      }
       if (requete.isEmpty) return true;
       final haystack = [
         _textValue(demande, ['nom']),
@@ -353,6 +530,7 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
       _filtreEcole = '';
       _filtreProvince = '';
       _filtreDeposant = '';
+      _filtreResultat = '';
       _rechercheDemande.clear();
     });
   }
@@ -409,6 +587,27 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
     final document = _documentSelectionne;
     if (document == null) return false;
     try {
+      if (status == 1 &&
+          documentRequiertResultat(
+            _textValue(document, ['documenrDemande']),
+          )) {
+        final validation =
+            await _controller.fetchValidationResultat(document['id']);
+        if (!mounted) return false;
+        final bool dejaValide = _intValue(document['valider']) == 1;
+        if (!dejaValide || validation?['action'] != 'APPROUVER') {
+          final resultatValide = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (context) => ResultatDemandeValidationDialog(
+              controller: _controller,
+              document: document,
+              user: widget.user,
+            ),
+          );
+          if (resultatValide != true) return false;
+        }
+      }
       final result = await _controller.envoyerDecision(
         id: document['id'],
         status: status,
@@ -416,7 +615,18 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
         admin: _adminNom,
         matricule: _adminMatricule,
       );
-      if (result == null) return false;
+      if (result == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'La validation du document a échoué. Vérifiez le serveur EPST et réessayez.'),
+              backgroundColor: Color(0xFFB42318),
+            ),
+          );
+        }
+        return false;
+      }
       if (!mounted) return true;
       final updatedDoc = result['document'];
       final updatedHist = result['historique'];
@@ -441,34 +651,63 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
         if (mounted) setState(() => _historique = historique);
       } catch (_) {}
       return true;
-    } catch (_) {
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$error'),
+            backgroundColor: const Color(0xFFB42318),
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
       return false;
     }
   }
 
   Widget _buildDemandes() {
     final filtered = _demandesFiltrees();
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: 360,
-          child: _buildListeDemandes(filtered),
-        ),
-        const VerticalDivider(width: 1),
-        Expanded(child: _buildDetailsDemande()),
-        const VerticalDivider(width: 1),
-        SizedBox(
-          width: 390,
-          child: Container(
-            color: const Color(0xFFF7F9FC),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: _buildStatsFiltrees(filtered),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double listWidth = constraints.maxWidth < 1250 ? 320.0 : 360.0;
+        final double statsWidth =
+            (constraints.maxWidth * 0.32).clamp(340.0, 460.0).toDouble();
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: listWidth,
+              child: _buildListeDemandes(filtered),
             ),
-          ),
-        ),
-      ],
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: ColoredBox(
+                color: Colors.white,
+                child: _buildDetailsDemande(),
+              ),
+            ),
+            const VerticalDivider(width: 1),
+            SizedBox(
+              width: statsWidth,
+              child: Container(
+                color: const Color(0xFFF7F9FC),
+                child: Scrollbar(
+                  controller: _statsScrollController,
+                  thumbVisibility: true,
+                  interactive: true,
+                  child: SingleChildScrollView(
+                    controller: _statsScrollController,
+                    primary: false,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: _buildStatsFiltrees(filtered),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -481,36 +720,6 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
       color: const Color(0xFFF7F9FC),
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Admin Documents – Demandes",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        "Toutes les demandes, tous les agents",
-                        style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: "Actualiser",
-                  onPressed: _charger,
-                  icon: const Icon(Icons.refresh),
-                ),
-              ],
-            ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: TextField(
@@ -583,6 +792,18 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
                   ],
                   onChanged: (value) => setState(() => _filtreDeposant = value),
                 ),
+                const SizedBox(height: 8),
+                _FiltreSelect(
+                  label: "Résultats",
+                  value: _filtreResultat,
+                  allLabel: "Toutes les demandes",
+                  options: const [
+                    _OptionFiltre('requis', 'Résultat requis'),
+                    _OptionFiltre('a_comparer', 'Résultat à comparer'),
+                    _OptionFiltre('valide', 'Résultat validé'),
+                  ],
+                  onChanged: (value) => setState(() => _filtreResultat = value),
+                ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
@@ -610,11 +831,9 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
           ),
           Expanded(
             child: filtered.isEmpty
-                ? Center(
-                    child: Text(
-                      "Aucune demande trouvée.",
-                      style: TextStyle(color: Colors.grey.shade600),
-                    ),
+                ? const _EmptyState(
+                    icon: Icons.folder_off_outlined,
+                    text: "Aucune demande trouvée.",
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
@@ -644,6 +863,10 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
     final assiste = ['assiste', 'assisté']
             .contains(_textValue(demande, ['demandeurType']).toLowerCase()) &&
         _textValue(demande, ['demandeurType']).isNotEmpty;
+    final hasProcuration = demande['hasProcuration'] == true;
+    final resultatRequis =
+        demande['resultatRequis'] == true || documentRequiertResultat(type);
+    final resultatValide = demande['resultatValide'] == true;
 
     return Material(
       color: selected ? Colors.blue.shade50 : Colors.white,
@@ -734,6 +957,68 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: hasProcuration
+                              ? Colors.green.shade50
+                              : Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: hasProcuration
+                                ? Colors.green.shade200
+                                : Colors.red.shade200,
+                          ),
+                        ),
+                        child: Text(
+                          hasProcuration
+                              ? "Procuration jointe"
+                              : "Procuration manquante",
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: hasProcuration
+                                ? Colors.green.shade800
+                                : Colors.red.shade700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (resultatRequis && statut == 0) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: resultatValide
+                              ? Colors.green.shade50
+                              : Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: resultatValide
+                                ? Colors.green.shade200
+                                : Colors.orange.shade200,
+                          ),
+                        ),
+                        child: Text(
+                          resultatValide
+                              ? "Résultat validé"
+                              : "Résultat à comparer",
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: resultatValide
+                                ? Colors.green.shade800
+                                : Colors.orange.shade800,
+                          ),
+                        ),
+                      ),
                     ],
                   ],
                 ),
@@ -748,18 +1033,10 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
   Widget _buildDetailsDemande() {
     final document = _documentSelectionne;
     if (document == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.touch_app_outlined, size: 42, color: Colors.grey.shade400),
-            const SizedBox(height: 10),
-            Text(
-              "Sélectionnez une demande pour voir tous les détails.",
-              style: TextStyle(color: Colors.grey.shade700),
-            ),
-          ],
-        ),
+      return const _EmptyState(
+        icon: Icons.touch_app_outlined,
+        text:
+            "Sélectionnez une demande pour voir toutes les informations, les pièces jointes et le traitement.",
       );
     }
     return DetailsDemande(
@@ -774,519 +1051,31 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
   }
 
   Widget _buildStatsFiltrees(List<Map<String, dynamic>> demandes) {
-    int enAttente = 0;
-    int validees = 0;
-    int refusees = 0;
-    int expirees = 0;
-    final parJour = <DateTime, int>{};
-    double revenus = 0;
-    for (final demande in demandes) {
-      final statut = _intValue(demande['valider']);
-      if (statut == 0) enAttente++;
-      if (statut == 1) {
-        validees++;
-        revenus += _prixPourType(_textValue(demande, ['documenrDemande']));
-      }
-      if (statut == 2) refusees++;
-      if (statut == 3) expirees++;
-      final date = _parseDate(_textValue(demande, ['datedemande']));
-      if (date != null) {
-        final jour = DateTime(date.year, date.month, date.day);
-        parJour[jour] = (parJour[jour] ?? 0) + 1;
-      }
-    }
-    final slices = [
-      _ChartSlice('En attente', enAttente, const Color(0xFF3B82F6)),
-      _ChartSlice('Validées', validees, const Color(0xFF10B981)),
-      _ChartSlice('Refusées', refusees, const Color(0xFFEF4444)),
-      _ChartSlice('Expirées', expirees, const Color(0xFFF59E0B)),
-    ].where((slice) => slice.value > 0).toList();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  "Statistiques filtrées",
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            "${demandes.length} demande(s) correspondant aux filtres",
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _KpiCard(
-                label: "Demandes",
-                value: '${demandes.length}',
-                icon: Icons.folder_copy_rounded,
-                color: const Color(0xFF2563EB),
-              ),
-              _KpiCard(
-                label: "En attente",
-                value: '$enAttente',
-                icon: Icons.hourglass_top_rounded,
-                color: const Color(0xFF3B82F6),
-              ),
-              _KpiCard(
-                label: "Validées",
-                value: '$validees',
-                icon: Icons.verified_rounded,
-                color: const Color(0xFF10B981),
-              ),
-              _KpiCard(
-                label: "Refusées",
-                value: '$refusees',
-                icon: Icons.cancel_rounded,
-                color: const Color(0xFFEF4444),
-              ),
-              _KpiCard(
-                label: "Expirées",
-                value: '$expirees',
-                icon: Icons.timer_off_rounded,
-                color: const Color(0xFFF59E0B),
-              ),
-              _KpiCard(
-                label: "Revenus estimés",
-                value:
-                    '${revenus.toStringAsFixed(revenus == revenus.roundToDouble() ? 0 : 2)} \$',
-                icon: Icons.payments_rounded,
-                color: const Color(0xFF7C3AED),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: _ChartCardLarge(
-            title: "Répartition par statut",
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 110,
-                  height: 110,
-                  child: CustomPaint(painter: _DonutPainter(slices)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: slices.isEmpty
-                      ? const Text("Aucune donnée")
-                      : Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: slices.map((slice) {
-                            final pct = demandes.isEmpty
-                                ? 0
-                                : (slice.value * 100 / demandes.length).round();
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 3),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 9,
-                                    height: 9,
-                                    decoration: BoxDecoration(
-                                      color: slice.color,
-                                      borderRadius: BorderRadius.circular(3),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      slice.label,
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  ),
-                                  Text(
-                                    '${slice.value} ($pct%)',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: _ChartCardLarge(
-            title: "Demandes par jour",
-            child: SizedBox(
-              height: 140,
-              child: CustomPaint(
-                painter: _LinePainter(parJour),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-        ),
-      ],
+    return DocumentStatsPanel(
+      key: ValueKey(
+        'doc-stats-filtrees-$_filtreStatut-$_filtreType-$_filtreEcole-'
+        '$_filtreProvince-$_filtreDeposant-$_filtreResultat',
+      ),
+      title: "Statistiques filtrées",
+      subtitle: "${demandes.length} demande(s) correspondant aux filtres",
+      demandes: demandes,
+      prixPourType: _prixPourType,
+      compact: true,
     );
   }
 
   Widget _buildStats() {
-    int enAttente = 0;
-    int validees = 0;
-    int refusees = 0;
-    int expirees = 0;
-    double revenus = 0;
-    final Map<String, int> parType = {};
-    final Map<String, int> parTypeValide = {};
-    final Map<String, int> parProvince = {};
-    final Map<DateTime, int> parJourBrut = {};
-
-    for (final demande in _demandes) {
-      final statut = _intValue(demande['valider']);
-      final type = _textValue(demande, ['documenrDemande'], fallback: 'Document');
-      parType[type] = (parType[type] ?? 0) + 1;
-      if (statut == 0) enAttente++;
-      if (statut == 1) {
-        validees++;
-        parTypeValide[type] = (parTypeValide[type] ?? 0) + 1;
-        revenus += _prixPourType(type);
-      }
-      if (statut == 2) refusees++;
-      if (statut == 3) expirees++;
-      final province = _textValue(
-        demande,
-        ['provinceEducationnel', 'provinceEcole'],
-        fallback: 'Non renseignée',
-      );
-      parProvince[province] = (parProvince[province] ?? 0) + 1;
-      final date = _parseDate(_textValue(demande, ['datedemande']));
-      if (date != null) {
-        final jour = DateTime(date.year, date.month, date.day);
-        parJourBrut[jour] = (parJourBrut[jour] ?? 0) + 1;
-      }
-    }
-
-    final typesTries = parType.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final provincesTries = parProvince.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final statutSlices = [
-      _ChartSlice('En attente', enAttente, const Color(0xFF3B82F6)),
-      _ChartSlice('Validées', validees, const Color(0xFF10B981)),
-      _ChartSlice('Refusées', refusees, const Color(0xFFEF4444)),
-      _ChartSlice('Expirées', expirees, const Color(0xFFF59E0B)),
-    ].where((slice) => slice.value > 0).toList();
-
-    return ListView(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _KpiCard(
-              label: "Total demandes",
-              value: '${_demandes.length}',
-              icon: Icons.folder_copy_rounded,
-              color: const Color(0xFF2563EB),
-            ),
-            _KpiCard(
-              label: "En attente",
-              value: '$enAttente',
-              icon: Icons.hourglass_top_rounded,
-              color: const Color(0xFF3B82F6),
-            ),
-            _KpiCard(
-              label: "Validées",
-              value: '$validees',
-              icon: Icons.verified_rounded,
-              color: const Color(0xFF10B981),
-            ),
-            _KpiCard(
-              label: "Refusées",
-              value: '$refusees',
-              icon: Icons.cancel_rounded,
-              color: const Color(0xFFEF4444),
-            ),
-            _KpiCard(
-              label: "Expirées",
-              value: '$expirees',
-              icon: Icons.timer_off_rounded,
-              color: const Color(0xFFF59E0B),
-            ),
-            _KpiCard(
-              label: "Revenus estimés",
-              value: '${revenus.toStringAsFixed(revenus == revenus.roundToDouble() ? 0 : 2)} \$',
-              icon: Icons.payments_rounded,
-              color: const Color(0xFF7C3AED),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final largeur = (constraints.maxWidth - 12) / 2;
-            final charts = [
-              _ChartCardLarge(
-                title: "Répartition par statut",
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 120,
-                      height: 120,
-                      child: CustomPaint(
-                        painter: _DonutPainter(statutSlices),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: statutSlices.map((slice) {
-                          final pct = _demandes.isEmpty
-                              ? 0
-                              : (slice.value * 100 / _demandes.length).round();
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: slice.color,
-                                    borderRadius: BorderRadius.circular(3),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    slice.label,
-                                    style: const TextStyle(fontSize: 12.5),
-                                  ),
-                                ),
-                                Text(
-                                  '${slice.value} ($pct%)',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _ChartCardLarge(
-                title: "Demandes par jour",
-                child: SizedBox(
-                  height: 140,
-                  child: CustomPaint(
-                    painter: _LinePainter(parJourBrut),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-            ];
-            if (constraints.maxWidth < 950) {
-              return Column(
-                children: [
-                  charts[0],
-                  const SizedBox(height: 12),
-                  charts[1],
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: charts[0]),
-                const SizedBox(width: 12),
-                Expanded(child: charts[1]),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final repartition = _carteRepartitionTypes(typesTries, parTypeValide);
-            final provinces = _carteProvinces(provincesTries);
-            if (constraints.maxWidth < 950) {
-              return Column(
-                children: [
-                  repartition,
-                  const SizedBox(height: 12),
-                  provinces,
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: repartition),
-                const SizedBox(width: 12),
-                Expanded(child: provinces),
-              ],
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _carteRepartitionTypes(
-    List<MapEntry<String, int>> types,
-    Map<String, int> valides,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            "Répartition par type de document",
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 10),
-          if (types.isEmpty)
-            const Text("Aucune demande.")
-          else
-            ...types.map((entry) {
-              final valide = valides[entry.key] ?? 0;
-              final pct = _demandes.isEmpty ? 0.0 : entry.value / _demandes.length;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            entry.key,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12.5),
-                          ),
-                        ),
-                        Text(
-                          '${entry.value} (validées : $valide)',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF475569),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: pct.clamp(0, 1),
-                        minHeight: 6,
-                        backgroundColor: const Color(0xFFE8EEF7),
-                        valueColor: const AlwaysStoppedAnimation(Color(0xFF2563EB)),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-        ],
-      ),
-    );
-  }
-
-  Widget _carteProvinces(List<MapEntry<String, int>> provinces) {
-    final maxVal = provinces.isEmpty ? 1 : provinces.first.value;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            "Demandes par province éducationnelle",
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 10),
-          if (provinces.isEmpty)
-            const Text("Aucune demande.")
-          else
-            ...provinces.take(10).map((entry) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        entry.key,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 4,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: entry.value / maxVal,
-                          minHeight: 7,
-                          backgroundColor: const Color(0xFFE8EEF7),
-                          valueColor: const AlwaysStoppedAnimation(Color(0xFF10B981)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 32,
-                      child: Text(
-                        '${entry.value}',
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-        ],
+      child: DocumentStatsPanel(
+        key: const ValueKey('doc-stats-global'),
+        title: "Statistiques des demandes de documents",
+        subtitle:
+            "${_demandes.length} demande(s) • ${_tarifs.length} type(s) tarifé(s)",
+        demandes: _demandes,
+        prixPourType: _prixPourType,
+        compact: false,
+        showDetails: true,
       ),
     );
   }
@@ -1353,71 +1142,180 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
       final auteur = _textValue(item, ['auteur']);
       if (auteur.isNotEmpty) agents.add(auteur);
     }
+    final validations =
+        _historique.where((e) => _intValue(e['statut']) == 1).length;
+    final refus = _historique.where((e) => _intValue(e['statut']) == 2).length;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _KpiCard(
-              label: "Actions enregistrées",
-              value: '${_historique.length}',
-              icon: Icons.history_rounded,
-              color: const Color(0xFF2563EB),
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFFFFFFFF), Color(0xFFF4F8FF)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-            _KpiCard(
-              label: "Agents intervenus",
-              value: '${agents.length}',
-              icon: Icons.people_alt_rounded,
-              color: const Color(0xFF7C3AED),
-            ),
-            _KpiCard(
-              label: "Validations",
-              value:
-                  '${_historique.where((e) => _intValue(e['statut']) == 1).length}',
-              icon: Icons.verified_rounded,
-              color: const Color(0xFF10B981),
-            ),
-            _KpiCard(
-              label: "Refus",
-              value:
-                  '${_historique.where((e) => _intValue(e['statut']) == 2).length}',
-              icon: Icons.cancel_rounded,
-              color: const Color(0xFFEF4444),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _rechercheActivite,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            hintText: "Rechercher agent, action, référence, demandeur...",
-            prefixIcon: const Icon(Icons.search),
-            filled: true,
-            fillColor: Colors.white,
-            isDense: true,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE2EAF6)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0D47A1).withAlpha(18),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF1D4ED8), Color(0xFF38BDF8)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF2563EB).withAlpha(60),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.history_rounded,
+                      color: Colors.white,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "Journal d'activité",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F2A4A),
+                          ),
+                        ),
+                        Text(
+                          "${_historique.length} action(s) • ${agents.length} agent(s) intervenu(s)",
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final bool narrow = constraints.maxWidth < 760;
+                  final double width = narrow
+                      ? (constraints.maxWidth - 8) / 2
+                      : (constraints.maxWidth - 24) / 4;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _KpiCard(
+                        width: width,
+                        label: "Actions enregistrées",
+                        value: '${_historique.length}',
+                        icon: Icons.history_rounded,
+                        color: const Color(0xFF2563EB),
+                      ),
+                      _KpiCard(
+                        width: width,
+                        label: "Agents intervenus",
+                        value: '${agents.length}',
+                        icon: Icons.people_alt_rounded,
+                        color: const Color(0xFF7C3AED),
+                      ),
+                      _KpiCard(
+                        width: width,
+                        label: "Validations",
+                        value: '$validations',
+                        icon: Icons.verified_rounded,
+                        color: const Color(0xFF10B981),
+                      ),
+                      _KpiCard(
+                        width: width,
+                        label: "Refus",
+                        value: '$refus',
+                        icon: Icons.cancel_rounded,
+                        color: const Color(0xFFEF4444),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _rechercheActivite,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: "Rechercher agent, action, référence, demandeur...",
+                  prefixIcon: const Icon(Icons.search),
+                  filled: true,
+                  fillColor: Colors.white,
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         if (filtres.isEmpty)
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: Column(
-              children: const [
-                Icon(Icons.history_toggle_off_rounded, size: 42, color: Colors.grey),
-                SizedBox(height: 8),
-                Text("Aucune activité enregistrée pour le moment."),
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2563EB).withAlpha(18),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.history_toggle_off_rounded,
+                    size: 28,
+                    color: Color(0xFF2563EB),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  "Aucune activité enregistrée pour le moment.",
+                  style: TextStyle(color: Color(0xFF64748B)),
+                ),
               ],
             ),
           )
@@ -1451,12 +1349,12 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: const Color(0xFFE2EAF6)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withAlpha(8),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
+                    color: const Color(0xFF0F172A).withAlpha(10),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
@@ -1506,8 +1404,11 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
                         const SizedBox(height: 5),
                         Row(
                           children: [
-                            const Icon(Icons.person_outline,
-                                size: 15, color: Color(0xFF64748B)),
+                            const Icon(
+                              Icons.person_outline,
+                              size: 15,
+                              color: Color(0xFF64748B),
+                            ),
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
@@ -1565,7 +1466,9 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
                             decoration: BoxDecoration(
                               color: const Color(0xFFF8FAFC),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
                             ),
                             child: Text(
                               "Observation : $raison",
@@ -1588,98 +1491,331 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
   }
 
   Widget _buildTarifs() {
+    final prix = <double>[];
+    for (final tarif in _tarifs) {
+      final type = '${tarif['typeDocument'] ?? tarif['type'] ?? ''}'.trim();
+      if (type.isEmpty) continue;
+      final texte =
+          (_prixControllers[type]?.text ?? '').trim().replaceAll(',', '.');
+      final valeur = double.tryParse(texte);
+      if (valeur != null && valeur >= 0) prix.add(valeur);
+    }
+    double minPrix = 0;
+    double maxPrix = 0;
+    double moyenne = 0;
+    if (prix.isNotEmpty) {
+      minPrix = prix.first;
+      maxPrix = prix.first;
+      double somme = 0;
+      for (final valeur in prix) {
+        if (valeur < minPrix) minPrix = valeur;
+        if (valeur > maxPrix) maxPrix = valeur;
+        somme += valeur;
+      }
+      moyenne = somme / prix.length;
+    }
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
           decoration: BoxDecoration(
-            color: const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFBFDBFE)),
+            gradient: const LinearGradient(
+              colors: [Color(0xFFFFFFFF), Color(0xFFF4F8FF)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE2EAF6)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0D47A1).withAlpha(18),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
-          child: Row(
-            children: const [
-              Icon(Icons.info_outline, color: Color(0xFF1D4ED8)),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  "Fixez le prix total (en USD) payé par le demandeur pour chaque type de document. "
-                  "Ces prix sont utilisés automatiquement dans l'application mobile.",
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF1E3A8A)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF1D4ED8), Color(0xFF38BDF8)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF2563EB).withAlpha(60),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.price_change_rounded,
+                      color: Colors.white,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "Tarifs des documents",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F2A4A),
+                          ),
+                        ),
+                        Text(
+                          "${_tarifs.length} type(s) de document configuré(s) • prix utilisés sur mobile",
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final bool narrow = constraints.maxWidth < 760;
+                  final double width = narrow
+                      ? (constraints.maxWidth - 8) / 2
+                      : (constraints.maxWidth - 24) / 4;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _KpiCard(
+                        width: width,
+                        label: "Types tarifés",
+                        value: '${_tarifs.length}',
+                        icon: Icons.description_outlined,
+                        color: const Color(0xFF2563EB),
+                      ),
+                      _KpiCard(
+                        width: width,
+                        label: "Prix minimum",
+                        value: '${_formatPrix(minPrix)} \$',
+                        icon: Icons.trending_down_rounded,
+                        color: const Color(0xFF10B981),
+                      ),
+                      _KpiCard(
+                        width: width,
+                        label: "Prix maximum",
+                        value: '${_formatPrix(maxPrix)} \$',
+                        icon: Icons.trending_up_rounded,
+                        color: const Color(0xFFF59E0B),
+                      ),
+                      _KpiCard(
+                        width: width,
+                        label: "Prix moyen",
+                        value: '${_formatPrix(moyenne)} \$',
+                        icon: Icons.calculate_rounded,
+                        color: const Color(0xFF7C3AED),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      color: Color(0xFF1D4ED8),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        "Fixez le prix total (en USD) payé par le demandeur pour chaque type de document. "
+                        "Ces prix sont utilisés automatiquement dans l'application mobile.",
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF1E3A8A),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              if (_erreurChargementTarifs != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFED7AA)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: Color(0xFFC2410C),
+                        size: 20,
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          "Les tarifs enregistrés n'ont pas pu être chargés. "
+                          "Vous pouvez modifier les valeurs affichées et tenter de les enregistrer. "
+                          "Détail : $_erreurChargementTarifs",
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF9A3412),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
         const SizedBox(height: 14),
         if (_tarifs.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 40),
-            child: Center(child: Text("Aucun tarif disponible.")),
+          Container(
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: const Center(
+              child: Text(
+                "Aucun tarif disponible.",
+                style: TextStyle(color: Color(0xFF64748B)),
+              ),
+            ),
           )
         else
-          ..._tarifs.map((tarif) {
-            final type = '${tarif['typeDocument'] ?? tarif['type'] ?? ''}'.trim();
-            final controller = _prixControllers[type];
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2563EB).withAlpha(22),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.description_outlined,
-                      size: 19,
-                      color: Color(0xFF2563EB),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      type,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final int colonnes = constraints.maxWidth >= 1250
+                  ? 3
+                  : (constraints.maxWidth >= 820 ? 2 : 1);
+              final double cardWidth =
+                  (constraints.maxWidth - (colonnes - 1) * 12) / colonnes;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: _tarifs.map((tarif) {
+                  final type =
+                      '${tarif['typeDocument'] ?? tarif['type'] ?? ''}'.trim();
+                  final controller = _prixControllers[type];
+                  return SizedBox(
+                    width: cardWidth,
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE2EAF6)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF0F172A).withAlpha(10),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF2563EB).withAlpha(22),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.description_outlined,
+                              size: 19,
+                              color: Color(0xFF2563EB),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              type,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            width: 120,
+                            child: TextField(
+                              controller: controller,
+                              enabled: !_sauvegardeTarifs,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              textAlign: TextAlign.right,
+                              decoration: InputDecoration(
+                                labelText: "Prix",
+                                suffixText: "\$",
+                                isDense: true,
+                                filled: true,
+                                fillColor: const Color(0xFFF8FAFC),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: const BorderSide(
+                                    color: Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 130,
-                    child: TextField(
-                      controller: controller,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      textAlign: TextAlign.right,
-                      decoration: InputDecoration(
-                        labelText: "Prix (USD)",
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        const SizedBox(height: 10),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        const SizedBox(height: 14),
         Align(
           alignment: Alignment.centerRight,
           child: ElevatedButton.icon(
-            onPressed: _sauvegardeTarifs || _tarifs.isEmpty ? null : _enregistrerTarifs,
+            onPressed: _sauvegardeTarifs || _tarifs.isEmpty
+                ? null
+                : _enregistrerTarifs,
             icon: _sauvegardeTarifs
                 ? const SizedBox(
                     width: 16,
@@ -1689,19 +1825,27 @@ class _AdminDocumentsPageState extends State<AdminDocumentsPage> {
                       color: Colors.white,
                     ),
                   )
-                : const Icon(Icons.save_rounded),
+                : const Icon(Icons.save_rounded, size: 19),
             label: Text(
               _sauvegardeTarifs ? "Enregistrement..." : "Enregistrer les prix",
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0D47A1),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
         ),
       ],
     );
+  }
+
+  String _formatPrix(double value) {
+    return value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2);
   }
 }
 
@@ -1802,22 +1946,16 @@ class _BadgeStatutDocument extends StatelessWidget {
   }
 }
 
-class _ChartSlice {
-  const _ChartSlice(this.label, this.value, this.color);
-
-  final String label;
-  final int value;
-  final Color color;
-}
-
 class _KpiCard extends StatelessWidget {
   const _KpiCard({
     required this.label,
     required this.value,
     required this.icon,
     required this.color,
+    this.width = 190,
   });
 
+  final double width;
   final String label;
   final String value;
   final IconData icon;
@@ -1825,229 +1963,176 @@ class _KpiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 190,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withAlpha(45)),
-        boxShadow: [
-          BoxShadow(
-            color: color.withAlpha(18),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: color.withAlpha(28),
-              borderRadius: BorderRadius.circular(11),
+    return SizedBox(
+      width: width,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: color.withAlpha(14),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withAlpha(42)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: color.withAlpha(32),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(icon, size: 16, color: color),
             ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF0F172A),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        height: 1.05,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                ),
-              ],
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _ChartCardLarge extends StatelessWidget {
-  const _ChartCardLarge({required this.title, required this.child});
+class _NavPill extends StatelessWidget {
+  const _NavPill({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.badge,
+  });
 
-  final String title;
-  final Widget child;
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? badge;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
+    final Widget content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: selected ? const Color(0xFFEFF6FF) : Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: selected ? const Color(0xFF93C5FD) : const Color(0xFFE2E8F0),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          Icon(
+            icon,
+            size: 17,
+            color: selected ? const Color(0xFF1D4ED8) : const Color(0xFF475569),
           ),
-          const SizedBox(height: 10),
-          child,
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color:
+                  selected ? const Color(0xFF1D4ED8) : const Color(0xFF334155),
+            ),
+          ),
+          if (badge != null && badge!.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: selected
+                    ? const Color(0xFFD6E8FF)
+                    : const Color(0xFF2563EB).withAlpha(18),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                badge!,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF2563EB),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
-  }
-}
 
-class _DonutPainter extends CustomPainter {
-  const _DonutPainter(this.slices);
-
-  final List<_ChartSlice> slices;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    const strokeWidth = 16.0;
-    final radius = math.min(size.width, size.height) / 2 - strokeWidth / 2;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..color = const Color(0xFFE8EEF7),
-    );
-    final total = slices.fold<int>(0, (sum, slice) => sum + slice.value);
-    if (total <= 0) return;
-    var start = -math.pi / 2;
-    for (final slice in slices) {
-      final sweep = slice.value / total * math.pi * 2;
-      canvas.drawArc(
-        rect,
-        start,
-        sweep,
-        false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth
-          ..strokeCap = StrokeCap.round
-          ..color = slice.color,
-      );
-      start += sweep;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DonutPainter oldDelegate) => true;
-}
-
-class _LinePainter extends CustomPainter {
-  const _LinePainter(this.parJour);
-
-  final Map<DateTime, int> parJour;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const left = 6.0;
-    const right = 6.0;
-    const top = 8.0;
-    const bottom = 14.0;
-    final chart = Rect.fromLTRB(left, top, size.width - right, size.height - bottom);
-    final gridPaint = Paint()
-      ..color = const Color(0xFFE2E8F0)
-      ..strokeWidth = 1;
-    for (var i = 0; i <= 3; i++) {
-      final y = chart.top + chart.height * i / 3;
-      canvas.drawLine(Offset(chart.left, y), Offset(chart.right, y), gridPaint);
-    }
-    if (parJour.isEmpty) return;
-    final jours = parJour.keys.toList()..sort();
-    if (jours.length > 30) {
-      jours.removeRange(0, jours.length - 30);
-    }
-    final valeurs = jours.map((jour) => parJour[jour] ?? 0).toList();
-    final maxVal = math.max(1, valeurs.fold<int>(0, math.max));
-    final points = <Offset>[];
-    for (var i = 0; i < jours.length; i++) {
-      final x = jours.length == 1
-          ? chart.center.dx
-          : chart.left + chart.width * i / (jours.length - 1);
-      final y = chart.bottom - chart.height * valeurs[i] / maxVal;
-      points.add(Offset(x, y));
-    }
-    final path = Path()..moveTo(points.first.dx, points.first.dy);
-    for (final point in points.skip(1)) {
-      path.lineTo(point.dx, point.dy);
-    }
-    final area = Path.from(path)
-      ..lineTo(points.last.dx, chart.bottom)
-      ..lineTo(points.first.dx, chart.bottom)
-      ..close();
-    canvas.drawPath(
-      area,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x442563EB), Color(0x052563EB)],
-        ).createShader(chart),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = const Color(0xFF2563EB)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..strokeJoin = StrokeJoin.round,
-    );
-    for (final point in points) {
-      canvas.drawCircle(point, 3, Paint()..color = Colors.white);
-      canvas.drawCircle(
-        point,
-        3,
-        Paint()
-          ..color = const Color(0xFF2563EB)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8,
-      );
-    }
-    String label(DateTime d) =>
-        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
-    final painterDebut = TextPainter(
-      text: TextSpan(
-        text: label(jours.first),
-        style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: content,
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    painterDebut.paint(canvas, Offset(chart.left, chart.bottom + 3));
-    if (jours.length > 1) {
-      final texte = label(jours.last);
-      final painterFin = TextPainter(
-        text: TextSpan(
-          text: texte,
-          style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      painterFin.paint(
-        canvas,
-        Offset(chart.right - painterFin.width, chart.bottom + 3),
-      );
-    }
+    );
   }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
 
   @override
-  bool shouldRepaint(covariant _LinePainter oldDelegate) => true;
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: const Color(0xFF2563EB).withAlpha(16),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 32, color: const Color(0xFF2563EB)),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF64748B)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
