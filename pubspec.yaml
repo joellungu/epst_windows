@@ -49,6 +49,7 @@ dependencies:
   path_provider_windows: ^2.0.5
   process_run: ^1.2.4
   connectivity_plus: ^7.0.0
+  crypto: ^3.0.7
   web_socket_channel: ^3.0.3
   url_launcher: ^6.3.2
   qr_flutter: ^4.1.0

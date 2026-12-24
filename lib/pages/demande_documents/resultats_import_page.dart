@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:educ_app_admin/utils/connexion.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -165,6 +166,19 @@ class _ResultatsImportPageState extends State<ResultatsImportPage> {
 
   int _id(dynamic value) => int.tryParse('$value') ?? 0;
 
+  String _normaliserEntete(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll(RegExp(r'[àáâä]'), 'a')
+        .replaceAll(RegExp(r'[èéêë]'), 'e')
+        .replaceAll(RegExp(r'[ìíîï]'), 'i')
+        .replaceAll(RegExp(r'[òóôö]'), 'o')
+        .replaceAll(RegExp(r'[ùúûü]'), 'u')
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'[^a-z0-9%]+'), ' ')
+        .trim();
+  }
+
   Uri _uri(String path) => Uri.parse('$_base$path');
 
   Future<Map<String, dynamic>> _jsonRequest(
@@ -235,12 +249,14 @@ class _ResultatsImportPageState extends State<ResultatsImportPage> {
     });
     try {
       final size = await file.length();
+      final empreinte = await sha256.bind(file.openRead()).first;
       final ticket = await _jsonRequest('POST', '/imports', data: {
         'typeDocument': type,
         'anneeScolaire': annee,
         'nomFichier': filename,
         'contentType': contentType,
         'acteur': _acteur(),
+        'sha256': empreinte.toString(),
       });
       final uploadUrl = ticket['uploadUrl']?.toString() ?? '';
       final importId = _id(ticket['id']);
@@ -383,6 +399,32 @@ class _ResultatsImportPageState extends State<ResultatsImportPage> {
           ..clear()
           ..addEntries(_identite.keys
               .map((key) => MapEntry(key, identity[key]?.toString() ?? '')));
+        final identiteVide =
+            _mappageIdentite.values.every((valeur) => valeur.trim().isEmpty);
+        if (identiteVide && headers.isNotEmpty) {
+          const alias = <String, List<String>>{
+            'nomComplet': ['nms_cdt', 'nom complet'],
+            'dateNaissance': ['daten', 'date de naissance'],
+            'ecole': ['nm_ets', 'ecole', 'etablissement'],
+            'option': ['cd_op', 'nm_op', 'option'],
+            'reference': ['cd_cdt', 'nid', 'reference'],
+            'pourcentage': ['%', 'pourcentage'],
+            'mention': ['mention'],
+          };
+          final parEntete = <String, String>{
+            for (final header in headers) _normaliserEntete(header): header,
+          };
+          for (final entry in alias.entries) {
+            if (!_identite.containsKey(entry.key)) continue;
+            for (final candidat in entry.value) {
+              final trouve = parEntete[_normaliserEntete(candidat)];
+              if (trouve != null) {
+                _mappageIdentite[entry.key] = trouve;
+                break;
+              }
+            }
+          }
+        }
         _mappageResultats
           ..clear()
           ..addAll(documentFields.entries.map((entry) => _MappingResultat(
@@ -390,9 +432,19 @@ class _ResultatsImportPageState extends State<ResultatsImportPage> {
                 source: entry.value.toString(),
               )));
         if (_mappageResultats.isEmpty && headers.isNotEmpty) {
+          var source = headers.last;
+          var label = 'Cote / résultat';
+          for (final header in headers) {
+            final normalise = _normaliserEntete(header);
+            if (normalise == '%' || normalise.contains('pourcent')) {
+              source = header;
+              label = 'Pourcentage';
+              break;
+            }
+          }
           _mappageResultats.add(_MappingResultat(
-            label: TextEditingController(text: 'Cote / résultat'),
-            source: headers.last,
+            label: TextEditingController(text: label),
+            source: source,
           ));
         }
       });
