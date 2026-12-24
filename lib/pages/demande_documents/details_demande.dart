@@ -244,6 +244,408 @@ String _sessionDepuisAnneeDoc(String annee) {
   return '${DateTime.now().year}';
 }
 
+bool _estCertificatEtudePrimaire(String typeLower) {
+  final type = typeLower.replaceAll('’', "'");
+  return type.contains("certificat d'étude primaire") ||
+      type.contains("certificat d'etude primaire") ||
+      type.contains("certificat de fin d'études primaires") ||
+      type.contains("certificat de fin d'etudes primaires") ||
+      type.contains('cepe') ||
+      type.contains('enafep');
+}
+
+List<String>? _partsDateDocument(String raw) {
+  final courte = demandeDateCourte(raw);
+  final parts = courte.split('/');
+  if (parts.length == 3 &&
+      parts[0].length == 2 &&
+      parts[1].length == 2 &&
+      parts[2].length == 4) {
+    return parts;
+  }
+  return null;
+}
+
+List<String> _partsDateAujourdHui() {
+  final now = DateTime.now();
+  return [
+    now.day.toString().padLeft(2, '0'),
+    now.month.toString().padLeft(2, '0'),
+    '${now.year}',
+  ];
+}
+
+String _codeSexeDocument(Map<String, dynamic> document) {
+  final sexe = demandeText(document, ['sexe']).toLowerCase();
+  if (sexe.isEmpty) return '';
+  if (sexe.contains('femme') ||
+      sexe.contains('féminin') ||
+      sexe.contains('feminin') ||
+      sexe == 'f') {
+    return 'F';
+  }
+  if (sexe.contains('homme') || sexe.contains('masculin') || sexe == 'm') {
+    return 'M';
+  }
+  return '';
+}
+
+String _chiffresSessionDepuisAnnee(String annee) {
+  var session = _sessionDepuisAnneeDoc(annee).replaceAll(RegExp(r'[^0-9]'), '');
+  if (session.length >= 4) return session.substring(session.length - 4);
+  return session.padLeft(4, '0');
+}
+
+int? _entierDepuisPourcentage(String raw) {
+  final valeur = raw.replaceAll('%', '').replaceAll(',', '.').trim();
+  final match = RegExp(r'-?\d+(?:\.\d+)?').firstMatch(valeur);
+  if (match == null) return null;
+  final nombre = double.tryParse(match.group(0)!);
+  if (nombre == null) return null;
+  return nombre.round();
+}
+
+int? _pourcentageEntierDocument(Map<String, dynamic> document) {
+  dynamic raw = document['resultatPourcentage'];
+  if (raw == null || raw.toString().trim().isEmpty) {
+    final champs = document['resultatChamps'];
+    if (champs is Map) {
+      for (final entry in champs.entries) {
+        final key = entry.key.toString().toLowerCase();
+        if (key.contains('pourcentage') || key.trim() == 'total') {
+          raw = entry.value;
+          break;
+        }
+      }
+    }
+  }
+  return _entierDepuisPourcentage(raw?.toString() ?? '');
+}
+
+String _nombreEnLettres(int nombre) {
+  if (nombre < 0 || nombre > 100) return '';
+  const unites = [
+    'zero',
+    'un',
+    'deux',
+    'trois',
+    'quatre',
+    'cinq',
+    'six',
+    'sept',
+    'huit',
+    'neuf',
+    'dix',
+    'onze',
+    'douze',
+    'treize',
+    'quatorze',
+    'quinze',
+    'seize',
+    'dix-sept',
+    'dix-huit',
+    'dix-neuf',
+  ];
+  const dizaines = [
+    '',
+    '',
+    'vingt',
+    'trente',
+    'quarante',
+    'cinquante',
+    'soixante',
+    '',
+    'quatre-vingt',
+    '',
+  ];
+  if (nombre <= 19) return unites[nombre].toUpperCase();
+  if (nombre == 100) return 'CENT';
+  if (nombre < 70) {
+    final dizaine = nombre ~/ 10;
+    final unite = nombre % 10;
+    if (unite == 0) return dizaines[dizaine].toUpperCase();
+    if (unite == 1) return '${dizaines[dizaine]} et un'.toUpperCase();
+    return '${dizaines[dizaine]}-${unites[unite]}'.toUpperCase();
+  }
+  if (nombre < 80) {
+    final reste = nombre - 60;
+    if (reste == 11) return 'SOIXANTE ET ONZE';
+    return 'soixante-${unites[reste]}'.toUpperCase();
+  }
+  if (nombre == 80) return 'QUATRE-VINGTS';
+  return 'quatre-vingt-${unites[nombre - 80]}'.toUpperCase();
+}
+
+void _ajouterCasesFond(
+  List<_ChampFond> champs,
+  double y,
+  double h,
+  double fontSize,
+  List<double> xs,
+  List<double> ws,
+  String valeur,
+) {
+  for (var i = 0; i < valeur.length && i < xs.length; i++) {
+    champs.add(
+      _ChampFond(
+        x: xs[i],
+        y: y,
+        w: ws[i],
+        h: h,
+        text: valeur[i],
+        fontSize: fontSize,
+        align: 1,
+      ),
+    );
+  }
+}
+
+List<_ChampFond> _champsCertificatEtudePrimaire(Map<String, dynamic> document) {
+  final champs = <_ChampFond>[];
+  final nom = demandeFullName(document).toUpperCase();
+  final lieu = demandeText(
+    document,
+    ['lieuNaissance'],
+    fallback: 'Non renseigné',
+  ).toUpperCase();
+  final provinceEdu = demandeText(
+    document,
+    ['provinceEducationnel'],
+    fallback: demandeText(
+      document,
+      ['provinceEcole'],
+      fallback: 'Non renseignée',
+    ),
+  ).toUpperCase();
+
+  champs.add(
+    _ChampFond(
+      x: 441.6,
+      y: 111.9,
+      w: 258.8,
+      h: 21.3,
+      text: provinceEdu,
+      fontSize: 12.8,
+    ),
+  );
+  champs.add(
+    _ChampFond(
+      x: 213.9,
+      y: 395.1,
+      w: 525.6,
+      h: 21.3,
+      text: nom,
+      fontSize: 13.5,
+    ),
+  );
+
+  final sexe = _codeSexeDocument(document);
+  if (sexe == 'M') {
+    champs.add(
+      const _ChampFond(
+        x: 810.5,
+        y: 387.9,
+        w: 21.2,
+        h: 17.1,
+        text: 'X',
+        fontSize: 12.5,
+        align: 1,
+      ),
+    );
+  } else if (sexe == 'F') {
+    champs.add(
+      const _ChampFond(
+        x: 810.5,
+        y: 407.0,
+        w: 21.2,
+        h: 17.6,
+        text: 'X',
+        fontSize: 12.5,
+        align: 1,
+      ),
+    );
+  }
+
+  champs.add(
+    _ChampFond(
+      x: 134.7,
+      y: 435.0,
+      w: 467.3,
+      h: 21.2,
+      text: lieu,
+      fontSize: 13.5,
+    ),
+  );
+
+  final dateNaissanceParts = _partsDateDocument(
+    demandeText(document, ['dateNaissance']),
+  );
+  if (dateNaissanceParts != null) {
+    _ajouterCasesFond(
+      champs,
+      436.1,
+      20.8,
+      14.5,
+      [632.3, 655.1],
+      [20.4, 20.5],
+      dateNaissanceParts[0],
+    );
+    _ajouterCasesFond(
+      champs,
+      436.1,
+      20.8,
+      14.5,
+      [686.3, 709.1],
+      [20.4, 20.4],
+      dateNaissanceParts[1],
+    );
+    _ajouterCasesFond(
+      champs,
+      436.1,
+      20.8,
+      14.5,
+      [743.0, 765.8, 789.1, 811.9],
+      [20.4, 20.5, 20.4, 20.4],
+      dateNaissanceParts[2],
+    );
+  }
+
+  final session = _chiffresSessionDepuisAnnee(
+    demandeText(document, ['annee']),
+  );
+  if (session.length == 4) {
+    _ajouterCasesFond(
+      champs,
+      474.6,
+      20.8,
+      15.0,
+      [741.6, 764.5, 787.8, 810.6],
+      [20.5, 20.4, 20.4, 20.4],
+      session,
+    );
+  }
+
+  final pourcentage = _pourcentageEntierDocument(document);
+  if (pourcentage != null && pourcentage >= 0 && pourcentage <= 100) {
+    final lettres = _nombreEnLettres(pourcentage);
+    if (lettres.isNotEmpty) {
+      champs.add(
+        _ChampFond(
+          x: 232.4,
+          y: 507.9,
+          w: 346.9,
+          h: 21.3,
+          text: lettres,
+          fontSize: 13.0,
+          align: 1,
+        ),
+      );
+    }
+    if (pourcentage < 10) {
+      champs.add(
+        _ChampFond(
+          x: 788.4,
+          y: 510.5,
+          w: 20.4,
+          h: 17.8,
+          text: '$pourcentage',
+          fontSize: 14.0,
+          align: 1,
+        ),
+      );
+    } else if (pourcentage < 100) {
+      champs.add(
+        _ChampFond(
+          x: 765.5,
+          y: 510.5,
+          w: 20.5,
+          h: 17.8,
+          text: '${pourcentage ~/ 10}',
+          fontSize: 14.0,
+          align: 1,
+        ),
+      );
+      champs.add(
+        _ChampFond(
+          x: 788.4,
+          y: 510.5,
+          w: 20.4,
+          h: 17.8,
+          text: '${pourcentage % 10}',
+          fontSize: 14.0,
+          align: 1,
+        ),
+      );
+    } else {
+      champs.add(
+        const _ChampFond(
+          x: 765.5,
+          y: 510.5,
+          w: 43.3,
+          h: 17.8,
+          text: '100',
+          fontSize: 11.5,
+          align: 1,
+        ),
+      );
+    }
+  }
+
+  final dateDocParts = _partsDateDocument(
+        demandeText(
+          document,
+          ['dateValidation'],
+          fallback: demandeText(document, ['datedemande']),
+        ),
+      ) ??
+      _partsDateAujourdHui();
+  champs.add(
+    const _ChampFond(
+      x: 479.5,
+      y: 577.2,
+      w: 135.2,
+      h: 20.0,
+      text: 'KINSHASA',
+      fontSize: 12.5,
+      align: 1,
+    ),
+  );
+  champs.add(
+    _ChampFond(
+      x: 632.9,
+      y: 578.0,
+      w: 38.6,
+      h: 18.4,
+      text: dateDocParts[0],
+      fontSize: 12.5,
+      align: 1,
+    ),
+  );
+  champs.add(
+    _ChampFond(
+      x: 681.9,
+      y: 578.0,
+      w: 38.4,
+      h: 18.4,
+      text: dateDocParts[1],
+      fontSize: 12.5,
+      align: 1,
+    ),
+  );
+  champs.add(
+    _ChampFond(
+      x: 747.2,
+      y: 578.0,
+      w: 35.5,
+      h: 18.4,
+      text: dateDocParts[2].substring(2),
+      fontSize: 12.5,
+      align: 1,
+    ),
+  );
+  return champs;
+}
+
 Widget _construirePageFondDocument(
   Map<String, dynamic> document,
   String typeLower,
@@ -258,15 +660,20 @@ Widget _construirePageFondDocument(
       (typeLower.contains("certificat d'aptitude") ||
               typeLower.contains("certificat d'aptitude")) &&
           typeLower.contains('enseignement');
+  final estCertificatEtudePrimaire =
+      _estCertificatEtudePrimaire(typeLower);
   final estNouveauDocument = estDiplomeAptitude ||
       estBrevetSpecialisation ||
-      estCertificatAptitude;
+      estCertificatAptitude ||
+      estCertificatEtudePrimaire;
 
   final String fond;
   if (estDiplomeAptitude) {
     fond = 'assets/doc_dap_fond.jpg';
   } else if (estBrevetSpecialisation) {
     fond = 'assets/doc_brevet_fond.jpg';
+  } else if (estCertificatEtudePrimaire) {
+    fond = 'assets/doc_cepe_fond.jpg';
   } else {
     fond = 'assets/doc_certificat_fond.jpg';
   }
@@ -378,6 +785,8 @@ Widget _construirePageFondDocument(
           text: "Fait à KINSHASA, le $dateDoc",
           fontSize: 13.5),
     ];
+  } else if (estCertificatEtudePrimaire) {
+    champs = _champsCertificatEtudePrimaire(document);
   } else {
     champs = [];
   }
@@ -386,10 +795,14 @@ Widget _construirePageFondDocument(
       ? const [711.0, 595.0, 79.0, 73.0]
       : estBrevetSpecialisation
           ? const [738.0, 614.0, 66.0, 80.0]
-          : const [736.0, 613.0, 65.0, 80.0];
+          : estCertificatEtudePrimaire
+              ? null
+              : const [736.0, 613.0, 65.0, 80.0];
   final qrBox = estDiplomeAptitude
       ? const [76.0, 584.0, 82.0]
-      : const [40.0, 736.0, 64.0];
+      : estCertificatEtudePrimaire
+          ? const [772.0, 625.5, 56.0]
+          : const [40.0, 736.0, 64.0];
   final hasPhoto = document['hasPhoto'] != false;
   final photoUrl =
       "${Connexion.lien}documentscolaire/piecejointe/${document['id']}";
@@ -410,7 +823,7 @@ Widget _construirePageFondDocument(
               fit: BoxFit.fill,
             ),
           ),
-          if (hasPhoto)
+          if (hasPhoto && photoBox != null)
             Positioned(
               left: photoBox[0],
               top: photoBox[1],
@@ -834,9 +1247,12 @@ class _DetailsDemandeState extends State<DetailsDemande> {
     final estCertificatAptitudeEnseignement =
         typeLower.contains("certificat d'aptitude") &&
             typeLower.contains('enseignement');
+    final estCertificatEtudePrimaire =
+        _estCertificatEtudePrimaire(typeLower);
     final estNouveauDocument = estDiplomeAptitude ||
         estBrevetSpecialisation ||
-        estCertificatAptitudeEnseignement;
+        estCertificatAptitudeEnseignement ||
+        estCertificatEtudePrimaire;
     final titreDocument = estCertification
         ? "CERTIFICATION DE RÉUSSITE À L'EXAMEN D'ÉTAT"
         : estEquivalence
