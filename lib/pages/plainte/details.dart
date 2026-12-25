@@ -390,16 +390,7 @@ class _Details extends State<Details> {
         const SizedBox(height: 16),
         _InfoSection(
           title: "Identité du plaignant",
-          child: _KeyValueGrid(values: [
-            _FieldValue("Nom", plainteText(plainte, ['nom'])),
-            _FieldValue("Post-nom", plainteText(plainte, ['postnom'])),
-            _FieldValue("Prénom", plainteText(plainte, ['prenom'])),
-            _FieldValue("Sexe", plainteText(plainte, ['sexe'])),
-            _FieldValue("Téléphone", plainteText(plainte, ['telephone'])),
-            _FieldValue("Email", plainteText(plainte, ['email'])),
-            _FieldValue("Profil", plainteText(plainte, ['profil'])),
-            _FieldValue("Établissement", plainteText(plainte, ['etablissement'])),
-          ]),
+          child: _KeyValueGrid(values: _identityFields(plainte)),
         ),
         const SizedBox(height: 16),
         _InfoSection(
@@ -505,33 +496,91 @@ class _Details extends State<Details> {
     );
   }
 
-  List<_FieldValue> _deposantFields(Map<String, dynamic> plainte) {
-    final type = plainteText(plainte, ['demandeurType']).toLowerCase();
-    final assiste = type == 'assiste' || type == 'assisté';
+  List<_FieldValue> _identityFields(Map<String, dynamic> plainte) {
+    final nom = plainteText(plainte, ['nom']);
+    final postnom = plainteText(plainte, ['postnom']);
+    final prenom = plainteText(plainte, ['prenom']);
+    final envoyeur = plainteText(plainte, ['envoyeur']);
+    final complete = [nom, postnom, prenom]
+        .where((element) => element.isNotEmpty)
+        .join(' ');
+    final fallback = complete.isEmpty ? envoyeur : '';
+    String affiche(String valeur) =>
+        valeur.isEmpty ? "Non renseigné" : valeur;
     return [
+      _FieldValue("Nom", affiche(nom)),
+      _FieldValue("Post-nom", affiche(postnom)),
+      _FieldValue("Prénom", affiche(prenom)),
+      if (fallback.isNotEmpty)
+        _FieldValue("Nom complet (déposant)", fallback),
+      _FieldValue("Sexe", affiche(plainteText(plainte, ['sexe']))),
       _FieldValue(
-        "Mode de dépôt",
-        assiste
-            ? "Se fait assister"
-            : (type == 'lui_meme' ? "Lui-même" : "Lui-même (non précisé)"),
+        "Téléphone",
+        affiche(plainteText(plainte, ['telephone'])),
       ),
+      _FieldValue("Email", affiche(plainteText(plainte, ['email']))),
+      _FieldValue("Profil", affiche(plainteText(plainte, ['profil']))),
+      _FieldValue(
+        "Établissement",
+        affiche(plainteText(plainte, ['etablissement'])),
+      ),
+      _FieldValue("Province", affiche(plainteText(plainte, ['province']))),
+      _FieldValue(
+        "Province éducationnelle",
+        affiche(plainteText(plainte, ['province_education'])),
+      ),
+    ];
+  }
+
+  List<_FieldValue> _deposantFields(Map<String, dynamic> plainte) {
+    final type = plainteText(plainte, ['demandeurType', 'demandeur_type'])
+        .toLowerCase()
+        .trim();
+    final assistantNom =
+        plainteText(plainte, ['assistantNom', 'assistant_nom']);
+    final assistantPostnom =
+        plainteText(plainte, ['assistantPostnom', 'assistant_postnom']);
+    final assistantPrenom =
+        plainteText(plainte, ['assistantPrenom', 'assistant_prenom']);
+    final assistantTelephone =
+        plainteText(plainte, ['assistantTelephone', 'assistant_telephone']);
+    final assistantAffinite =
+        plainteText(plainte, ['assistantAffinite', 'assistant_affinite']);
+    final hasAssistantInfo = assistantNom.isNotEmpty ||
+        assistantPostnom.isNotEmpty ||
+        assistantPrenom.isNotEmpty ||
+        assistantTelephone.isNotEmpty ||
+        assistantAffinite.isNotEmpty;
+    final assiste = type == 'assiste' ||
+        type == 'assisté' ||
+        type.contains('assist') ||
+        (type.isEmpty && hasAssistantInfo);
+    final mode = assiste
+        ? "Se fait assister"
+        : (type == 'lui_meme' || type == 'lui-même' || type == 'lui meme'
+            ? "Lui-même"
+            : "Lui-même (non précisé)");
+    String affiche(String valeur) =>
+        valeur.isEmpty ? "Non renseigné" : valeur;
+    return [
+      _FieldValue("Mode de dépôt", mode),
       if (assiste) ...[
-        _FieldValue("Nom de l'assistant", plainteText(plainte, ['assistantNom'])),
+        _FieldValue("Nom de l'assistant", affiche(assistantNom)),
         _FieldValue(
           "Post-nom de l'assistant",
-          plainteText(plainte, ['assistantPostnom']),
+          affiche(assistantPostnom),
         ),
         _FieldValue(
           "Prénom de l'assistant",
-          plainteText(plainte, ['assistantPrenom']),
+          affiche(assistantPrenom),
         ),
         _FieldValue(
           "Téléphone de l'assistant",
-          plainteText(plainte, ['assistantTelephone']),
+          affiche(assistantTelephone),
         ),
         _FieldValue(
           "Affinité",
-          plainteText(plainte, ['assistantAffinite']),
+          affiche(assistantAffinite),
         ),
       ],
     ];
