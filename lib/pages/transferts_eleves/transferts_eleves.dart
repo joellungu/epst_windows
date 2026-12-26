@@ -32,8 +32,16 @@ class _TransfertsElevesPageState extends State<TransfertsElevesPage> {
       _error = null;
     });
     try {
+      final String query;
+      if (_status == 'VALIDE' || _status == 'INVALIDE') {
+        query = 'statutFinal=$_status';
+      } else if (_status == 'APPROUVE') {
+        query = 'statut=APPROUVE&statutFinal=EN_ATTENTE';
+      } else {
+        query = 'statut=$_status';
+      }
       final response = await http.get(
-        Uri.parse('${_baseUrl}eleve/transferts?statut=$_status'),
+        Uri.parse('${_baseUrl}eleve/transferts?$query'),
         headers: const {'Accept': 'application/json'},
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -121,6 +129,117 @@ class _TransfertsElevesPageState extends State<TransfertsElevesPage> {
     }
   }
 
+  Future<void> _decideFinal(Map<String, dynamic> detail, String statut) async {
+    final eleve = _map(detail['eleve']);
+    final cle = _label(eleve, ['cle']);
+    if (cle.isEmpty) return;
+    final motifCtrl = TextEditingController();
+    final destinationStatut =
+        _label(detail, ['statutDestination']).trim().toUpperCase();
+    final motifDestination = _label(detail, ['motifDecisionDestination']);
+    final peutValider = destinationStatut == 'ACCEPTE';
+    final valider = statut == 'VALIDE';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(valider ? 'Valider le transfert' : 'Invalider le transfert'),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                [
+                  _label(eleve, ['nom']),
+                  _label(eleve, ['postnom']),
+                  _label(eleve, ['prenom']),
+                ].where((e) => e.isNotEmpty).join(' '),
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Avis de l ecole de destination : '
+                '${destinationStatut.isEmpty ? 'EN_ATTENTE' : destinationStatut}'
+                '${motifDestination.isEmpty ? '' : ' - $motifDestination'}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (valider && !peutValider) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'L ecole de destination doit d abord accepter le transfert.',
+                  style: TextStyle(color: Colors.red.shade700),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: motifCtrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: valider
+                      ? 'Note de validation (optionnel)'
+                      : 'Motif de l invalidation',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: valider && !peutValider
+                ? null
+                : () => Navigator.pop(context, true),
+            child: Text(valider ? 'Valider' : 'Invalider'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final admin =
+        '${widget.user['postnom'] ?? ''} ${widget.user['prenom'] ?? ''}'.trim();
+    final response = await http.put(
+      Uri.parse(
+        '${_baseUrl}eleve/transferts/${Uri.encodeComponent(cle)}/validation',
+      ),
+      headers: const {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+      body: jsonEncode({
+        'statut': statut,
+        'motif': motifCtrl.text.trim(),
+        'admin': admin.isEmpty ? widget.user['matricule']?.toString() : admin,
+      }),
+    );
+    if (!mounted) return;
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            valider
+                ? 'Transfert valide : les informations de l eleve ont ete mises a jour'
+                : 'Transfert invalide',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+      await _load();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur validation: ${response.statusCode} ${response.body}'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -139,10 +258,21 @@ class _TransfertsElevesPageState extends State<TransfertsElevesPage> {
                 items: const [
                   DropdownMenuItem(
                     value: 'EN_ATTENTE',
-                    child: Text('En attente'),
+                    child: Text('En attente admin'),
                   ),
-                  DropdownMenuItem(value: 'APPROUVE', child: Text('Approuves')),
-                  DropdownMenuItem(value: 'REJETE', child: Text('Rejetes')),
+                  DropdownMenuItem(
+                    value: 'APPROUVE',
+                    child: Text('Approuves (avis destination / final)'),
+                  ),
+                  DropdownMenuItem(value: 'REJETE', child: Text('Rejetes admin')),
+                  DropdownMenuItem(
+                    value: 'VALIDE',
+                    child: Text('Valides (transfert effectif)'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'INVALIDE',
+                    child: Text('Invalides'),
+                  ),
                 ],
                 onChanged: (value) {
                   if (value == null) return;
@@ -170,6 +300,9 @@ class _TransfertsElevesPageState extends State<TransfertsElevesPage> {
                             detail: _rows[index],
                             onApprove: () => _decide(_rows[index], 'APPROUVE'),
                             onReject: () => _decide(_rows[index], 'REJETE'),
+                            onValidate: () => _decideFinal(_rows[index], 'VALIDE'),
+                            onInvalidate: () =>
+                                _decideFinal(_rows[index], 'INVALIDE'),
                           ),
                         ),
         ),
@@ -182,11 +315,15 @@ class _TransferCard extends StatelessWidget {
   final Map<String, dynamic> detail;
   final VoidCallback onApprove;
   final VoidCallback onReject;
+  final VoidCallback onValidate;
+  final VoidCallback onInvalidate;
 
   const _TransferCard({
     required this.detail,
     required this.onApprove,
     required this.onReject,
+    required this.onValidate,
+    required this.onInvalidate,
   });
 
   @override
@@ -202,8 +339,19 @@ class _TransferCard extends StatelessWidget {
     final urgence = _map(detail['urgence']);
     final notes = _list(detail['notes']);
     final finances = _list(detail['finances']);
-    final statut = _label(detail, ['statutAdmin']);
-    final pending = statut.isEmpty || statut == 'EN_ATTENTE';
+    final statutAdmin = _label(detail, ['statutAdmin']).trim().toUpperCase();
+    final statutDestination =
+        _label(detail, ['statutDestination']).trim().toUpperCase();
+    final statutFinal = _label(detail, ['statutFinal']).trim().toUpperCase();
+    final pending = statutAdmin.isEmpty || statutAdmin == 'EN_ATTENTE';
+    final finalise = statutFinal == 'VALIDE' || statutFinal == 'INVALIDE';
+    final enAttenteFinal = statutAdmin == 'APPROUVE' && !finalise;
+    final motifDestination = _label(detail, ['motifDecisionDestination']);
+    final dateDestination = _label(detail, ['dateDecisionDestination']);
+    final decideurDestination = _label(detail, ['destinationDecisionnaire']);
+    final motifFinal = _label(detail, ['motifDecisionFinale']);
+    final dateFinal = _label(detail, ['dateDecisionFinale']);
+    final decideurFinal = _label(detail, ['adminFinalDecisionnaire']);
     final classeDestinationExiste = detail['classeDestinationExiste'] == true;
     return Card(
       child: Padding(
@@ -222,7 +370,28 @@ class _TransferCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Chip(label: Text(statut.isEmpty ? 'EN_ATTENTE' : statut)),
+                Chip(
+                  label: Text(
+                    statutAdmin.isEmpty ? 'EN_ATTENTE' : statutAdmin,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Chip(
+                  label: Text(
+                    'Avis destination: ${statutDestination.isEmpty ? 'EN_ATTENTE' : statutDestination}',
+                  ),
+                ),
+                Chip(
+                  label: Text(
+                    'Validation finale: ${statutFinal.isEmpty ? 'EN_ATTENTE' : statutFinal}',
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -246,28 +415,28 @@ class _TransferCard extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
+                  color: Colors.red.shade50,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orange.shade200),
+                  border: Border.all(color: Colors.red.shade300),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
                       Icons.warning_amber_outlined,
-                      color: Colors.orange.shade800,
+                      color: Colors.red.shade800,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Classe non trouvee dans l ecole destination: ${_label(eleve, [
+                        'Classe introuvable dans l ecole destination: ${_label(eleve, [
                               'classe',
                             ]).isEmpty ? 'classe non renseignee' : _label(eleve, [
                                 'classe',
-                              ])}. L administration peut approuver, mais l ecole destination devra creer/accepter cette classe ou refuser.',
+                              ])}. Il est recommande de refuser ou d invalider le transfert. Si vous validez malgre tout, la classe sera creee automatiquement a la validation finale.',
                         style: TextStyle(
-                          color: Colors.orange.shade900,
-                          fontWeight: FontWeight.w600,
+                          color: Colors.red.shade900,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -406,8 +575,50 @@ class _TransferCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'Decision: ${_label(detail, ['motifDecision'])}',
+                  'Decision admin (1ere etape): ${_label(detail, ['motifDecision'])}',
                   maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+            if (statutDestination.isNotEmpty &&
+                statutDestination != 'EN_ATTENTE') ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.teal.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Avis ecole destination: $statutDestination'
+                  '${motifDestination.isEmpty ? '' : ' - $motifDestination'}'
+                  '${dateDestination.isEmpty ? '' : '\nDate: $dateDestination'}'
+                  '${decideurDestination.isEmpty ? '' : '\nPar: $decideurDestination'}',
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+            if (statutFinal.isNotEmpty &&
+                statutFinal != 'EN_ATTENTE') ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: statutFinal == 'VALIDE'
+                      ? Colors.green.shade50
+                      : Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Validation finale: $statutFinal'
+                  '${motifFinal.isEmpty ? '' : ' - $motifFinal'}'
+                  '${dateFinal.isEmpty ? '' : '\nDate: $dateFinal'}'
+                  '${decideurFinal.isEmpty ? '' : '\nPar: $decideurFinal'}',
+                  maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -427,6 +638,39 @@ class _TransferCard extends StatelessWidget {
                     onPressed: onApprove,
                     icon: const Icon(Icons.check),
                     label: const Text('Approuver'),
+                  ),
+                ],
+              ),
+            ],
+            if (enAttenteFinal) ...[
+              const SizedBox(height: 10),
+              Text(
+                statutDestination == 'EN_ATTENTE' || statutDestination.isEmpty
+                    ? "En attente de l avis de l ecole de destination."
+                    : statutDestination == 'ACCEPTE'
+                    ? "L ecole de destination a accepte. L administration peut valider ou invalider le transfert."
+                    : "L ecole de destination a refuse. L administration peut invalider le transfert.",
+                style: TextStyle(
+                  color: Colors.grey.shade800,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Divider(height: 22),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: onInvalidate,
+                    icon: const Icon(Icons.close),
+                    label: const Text('Invalider le transfert'),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton.icon(
+                    onPressed: statutDestination == 'ACCEPTE'
+                        ? onValidate
+                        : null,
+                    icon: const Icon(Icons.check),
+                    label: const Text('Valider le transfert'),
                   ),
                 ],
               ),
