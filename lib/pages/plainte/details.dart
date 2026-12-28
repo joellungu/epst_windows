@@ -14,7 +14,7 @@ import 'package:video_player/video_player.dart';
 
 final List<String> mgpThematiques = <String>[
   "Gratuité de l'enseignement",
-  "Violences basées sur le genre",
+  "Violences basées sur le genre (VBG)",
   "Diplôme d'état",
   "Examen d'état",
   "TENAFEP",
@@ -27,13 +27,31 @@ final List<String> mgpThematiques = <String>[
   "Autres...",
 ];
 
+bool mgpEstThematiqueVbg(String label) {
+  final lower = label.toLowerCase();
+  return lower.contains('violence') ||
+      lower.contains('vbg') ||
+      lower.contains('genre');
+}
+
+String mgpNormaliserThematique(String label) {
+  final trimmed = label.trim();
+  final lower = trimmed.toLowerCase();
+  if (lower.contains('violence') &&
+      lower.contains('genre') &&
+      !lower.contains('vbg')) {
+    return "$trimmed (VBG)";
+  }
+  return trimmed;
+}
+
 String mgpThematiqueLabel(dynamic raw) {
   final text = raw?.toString().trim() ?? '';
   final index = int.tryParse(text);
   if (index != null && index >= 0 && index < mgpThematiques.length) {
-    return mgpThematiques[index];
+    return mgpNormaliserThematique(mgpThematiques[index]);
   }
-  return text.isEmpty ? "Autres..." : text;
+  return text.isEmpty ? "Autres..." : mgpNormaliserThematique(text);
 }
 
 String mgpStatusLabel(int status) {
@@ -316,6 +334,7 @@ class _Details extends State<Details> {
     final plainte = widget.element;
     final statut = plainteInt(plainte['id_statut']);
     final thematique = mgpThematiqueLabel(plainte['id_tiquet']);
+    final estVbg = mgpEstVbg(plainte);
     final reference = plainteText(plainte, ['reference'], fallback: '-');
     final date = _formatDate(plainteText(plainte, ['date']));
     final etablissement = plainteText(plainte, ['etablissement']);
@@ -351,11 +370,30 @@ class _Details extends State<Details> {
                     spacing: 10,
                     runSpacing: 6,
                     children: [
-                      Text(
-                        thematique,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
+                      Container(
+                        padding: estVbg
+                            ? const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              )
+                            : EdgeInsets.zero,
+                        decoration: estVbg
+                            ? BoxDecoration(
+                                color: Colors.red.shade50,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: Colors.red.shade400,
+                                  width: 1.5,
+                                ),
+                              )
+                            : null,
+                        child: Text(
+                          thematique,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: estVbg ? Colors.red.shade800 : null,
+                          ),
                         ),
                       ),
                       MgpStatusBadge(status: statut),
@@ -443,7 +481,7 @@ class _Details extends State<Details> {
                 ),
               _KeyValueGrid(values: [
                 _FieldValue("Identifiant", '${plainte['id'] ?? ''}'),
-                _FieldValue("Thématique", thematique),
+                _FieldValue("Thématique", thematique, highlightRed: estVbg),
                 _FieldValue("Référence", reference),
                 _FieldValue("Date", date),
                 _FieldValue("Statut", mgpStatusLabel(statut)),
@@ -519,7 +557,6 @@ class _Details extends State<Details> {
         affiche(plainteText(plainte, ['telephone'])),
       ),
       _FieldValue("Email", affiche(plainteText(plainte, ['email']))),
-      _FieldValue("Profil", affiche(plainteText(plainte, ['profil']))),
       _FieldValue(
         "Établissement",
         affiche(plainteText(plainte, ['etablissement'])),
@@ -1166,10 +1203,11 @@ class _InfoSection extends StatelessWidget {
 }
 
 class _FieldValue {
-  _FieldValue(this.label, this.value);
+  _FieldValue(this.label, this.value, {this.highlightRed = false});
 
   final String label;
   final String value;
+  final bool highlightRed;
 }
 
 class _PlainteLocationCard extends StatefulWidget {
@@ -1388,11 +1426,29 @@ class _KeyValueGrid extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      item.value,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    Container(
+                      padding: item.highlightRed
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            )
+                          : EdgeInsets.zero,
+                      decoration: item.highlightRed
+                          ? BoxDecoration(
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: Colors.red.shade300),
+                            )
+                          : null,
+                      child: Text(
+                        item.value,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: item.highlightRed ? Colors.red.shade800 : null,
+                        ),
+                      ),
                     ),
                   ],
                 ),

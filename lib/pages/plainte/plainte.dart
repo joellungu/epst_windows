@@ -37,6 +37,9 @@ class _Plainte extends State<Plainte> {
   int _selectedMonth = DateTime.now().month;
   int _selectedYear = DateTime.now().year;
 
+  int? _jourFilter;
+  int? _moisFilter;
+  int? _anneeFilter;
   String _thematiqueFilter = '';
   String _statutFilter = '';
   String _provinceFilter = '';
@@ -106,7 +109,7 @@ class _Plainte extends State<Plainte> {
       if (themes.isNotEmpty) {
         mgpThematiques
           ..clear()
-          ..addAll(themes);
+          ..addAll(themes.map(mgpNormaliserThematique));
       }
       final filtered = all.where(_estAutorisee).toList();
       filtered.sort((a, b) {
@@ -167,6 +170,15 @@ class _Plainte extends State<Plainte> {
             _provinceEducationFilter.toLowerCase()) {
       return false;
     }
+    if (_jourFilter != null ||
+        _moisFilter != null ||
+        _anneeFilter != null) {
+      final date = mgpParseDate(plainteText(plainte, ['date']));
+      if (date == null) return false;
+      if (_jourFilter != null && date.day != _jourFilter) return false;
+      if (_moisFilter != null && date.month != _moisFilter) return false;
+      if (_anneeFilter != null && date.year != _anneeFilter) return false;
+    }
 
     if (query.isEmpty) return true;
     final haystack = [
@@ -176,10 +188,11 @@ class _Plainte extends State<Plainte> {
       plainteText(plainte, ['email']),
       plainteText(plainte, ['reference']),
       plainteText(plainte, ['etablissement']),
-      plainteText(plainte, ['profil']),
       plainteText(plainte, ['province']),
       plainteText(plainte, ['province_education']),
       plainteText(plainte, ['message']),
+      plainteText(plainte, ['date']),
+      mgpFormatDateTime(plainte['date']),
       thematique,
     ].join(' ').toLowerCase();
     return haystack.contains(query);
@@ -190,6 +203,9 @@ class _Plainte extends State<Plainte> {
   }
 
   bool get _aDesFiltresActifs =>
+      _jourFilter != null ||
+      _moisFilter != null ||
+      _anneeFilter != null ||
       _thematiqueFilter.isNotEmpty ||
       _statutFilter.isNotEmpty ||
       _provinceFilter.isNotEmpty ||
@@ -200,6 +216,13 @@ class _Plainte extends State<Plainte> {
     final filtres = <String>[];
     final recherche = _searchController.text.trim();
     if (recherche.isNotEmpty) filtres.add('Recherche : "$recherche"');
+    if (_jourFilter != null || _moisFilter != null || _anneeFilter != null) {
+      final parts = <String>[];
+      if (_jourFilter != null) parts.add('jour $_jourFilter');
+      if (_moisFilter != null) parts.add(mgpMoisNoms[_moisFilter! - 1]);
+      if (_anneeFilter != null) parts.add('$_anneeFilter');
+      filtres.add('Date : ${parts.join(' ')}');
+    }
     if (_thematiqueFilter.isNotEmpty) {
       filtres.add('Thématique : $_thematiqueFilter');
     }
@@ -255,12 +278,25 @@ class _Plainte extends State<Plainte> {
 
   void _resetFilters() {
     setState(() {
+      _jourFilter = null;
+      _moisFilter = null;
+      _anneeFilter = null;
       _thematiqueFilter = '';
       _statutFilter = '';
       _provinceFilter = '';
       _provinceEducationFilter = '';
       _searchController.clear();
     });
+  }
+
+  List<int> _anneesDisponibles() {
+    final annees = _plaintes
+        .map((plainte) => mgpParseDate(plainteText(plainte, ['date']))?.year)
+        .whereType<int>()
+        .toSet();
+    annees.add(DateTime.now().year);
+    if (_anneeFilter != null) annees.add(_anneeFilter!);
+    return annees.toList()..sort((a, b) => b.compareTo(a));
   }
 
   String get _currentAgentName {
@@ -442,6 +478,115 @@ class _Plainte extends State<Plainte> {
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _afficherListeThematiques() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.list_alt),
+              SizedBox(width: 8),
+              Text("Liste des thématiques"),
+            ],
+          ),
+          content: SizedBox(
+            width: 460,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 420),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: mgpThematiques.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 4),
+                itemBuilder: (context, index) {
+                  final libelle = mgpThematiqueLabel('$index');
+                  final estVbg = index == 1 || mgpEstThematiqueVbg(libelle);
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: estVbg ? Colors.red.shade50 : Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: estVbg
+                            ? Colors.red.shade400
+                            : Colors.grey.shade300,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 14,
+                          backgroundColor:
+                              estVbg ? Colors.red.shade700 : Colors.blueGrey,
+                          child: Text(
+                            '${index + 1}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            libelle,
+                            style: TextStyle(
+                              fontWeight:
+                                  estVbg ? FontWeight.w800 : FontWeight.w600,
+                              color: estVbg ? Colors.red.shade800 : null,
+                            ),
+                          ),
+                        ),
+                        if (estVbg)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade700,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Text(
+                              "VBG",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          actions: [
+            if (widget.adminMode && (widget.role == 0 || widget.role == 3))
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  _ajouterThematique();
+                },
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text("Ajouter"),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("Fermer"),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -635,6 +780,7 @@ class _Plainte extends State<Plainte> {
         .toList();
     final provinceOptions = _optionsFor('province');
     final provinceEducationOptions = _optionsFor('province_education');
+    final anneesTriees = _anneesDisponibles();
 
     return Container(
       color: const Color(0xFFF7F9FC),
@@ -676,16 +822,31 @@ class _Plainte extends State<Plainte> {
               ],
             ),
           ),
-          if (widget.adminMode && (widget.role == 0 || widget.role == 3))
+          if (widget.adminMode)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _ajouterThematique,
-                  icon: const Icon(Icons.playlist_add, size: 18),
-                  label: const Text("Ajouter une thématique"),
-                ),
+              child: Column(
+                children: [
+                  if (widget.role == 0 || widget.role == 3) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _ajouterThematique,
+                        icon: const Icon(Icons.playlist_add, size: 18),
+                        label: const Text("Ajouter une thématique"),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _afficherListeThematiques,
+                      icon: const Icon(Icons.list_alt, size: 18),
+                      label: const Text("Liste des thématiques"),
+                    ),
+                  ),
+                ],
               ),
             ),
           Padding(
@@ -707,6 +868,88 @@ class _Plainte extends State<Plainte> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Column(
               children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Recherche par date",
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: _FilterDropdown(
+                              label: "Jour",
+                              value: _jourFilter?.toString() ?? '',
+                              allLabel: "Tous",
+                              compact: true,
+                              options: [
+                                for (var jour = 1; jour <= 31; jour++)
+                                  _FilterOption('$jour', '$jour'),
+                              ],
+                              onChanged: (value) => setState(
+                                () => _jourFilter = int.tryParse(value),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            flex: 3,
+                            child: _FilterDropdown(
+                              label: "Mois",
+                              value: _moisFilter?.toString() ?? '',
+                              allLabel: "Tous",
+                              compact: true,
+                              options: [
+                                for (var mois = 1; mois <= 12; mois++)
+                                  _FilterOption(
+                                    '$mois',
+                                    mgpMoisNoms[mois - 1],
+                                  ),
+                              ],
+                              onChanged: (value) => setState(
+                                () => _moisFilter = int.tryParse(value),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            flex: 2,
+                            child: _FilterDropdown(
+                              label: "Année",
+                              value: _anneeFilter?.toString() ?? '',
+                              allLabel: "Toutes",
+                              compact: true,
+                              options: anneesTriees
+                                  .map(
+                                    (annee) =>
+                                        _FilterOption('$annee', '$annee'),
+                                  )
+                                  .toList(),
+                              onChanged: (value) => setState(
+                                () => _anneeFilter = int.tryParse(value),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
                 _FilterDropdown(
                   label: "Thematique",
                   value: _thematiqueFilter,
@@ -798,6 +1041,7 @@ class _Plainte extends State<Plainte> {
     final selected = '${plainte['id']}' == '$_selectedId';
     final statut = plainteInt(plainte['id_statut']);
     final thematique = mgpThematiqueLabel(plainte['id_tiquet']);
+    final estVbg = mgpEstVbg(plainte) || mgpEstThematiqueVbg(thematique);
     final nom = plainteFullName(plainte);
     final telephone = plainteText(plainte, ['telephone']);
     final date = plainteText(plainte, ['date']);
@@ -805,7 +1049,9 @@ class _Plainte extends State<Plainte> {
     final color = mgpStatusColor(statut);
 
     return Material(
-      color: selected ? Colors.blue.shade50 : Colors.white,
+      color: selected
+          ? Colors.blue.shade50
+          : (estVbg ? const Color(0xFFFFF3F3) : Colors.white),
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -817,7 +1063,9 @@ class _Plainte extends State<Plainte> {
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundColor: selected ? Colors.blue.shade700 : color,
+                backgroundColor: selected
+                    ? Colors.blue.shade700
+                    : (estVbg ? Colors.red.shade700 : color),
                 child: const Icon(
                   Icons.report_problem_outlined,
                   size: 20,
@@ -829,11 +1077,32 @@ class _Plainte extends State<Plainte> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      thematique,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    Container(
+                      padding: estVbg
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            )
+                          : EdgeInsets.zero,
+                      decoration: estVbg
+                          ? BoxDecoration(
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: Colors.red.shade400,
+                                width: 1.4,
+                              ),
+                            )
+                          : null,
+                      child: Text(
+                        thematique,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: estVbg ? Colors.red.shade800 : null,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -875,7 +1144,7 @@ class _Plainte extends State<Plainte> {
                         ),
                       ),
                     ],
-                    if (mgpEstVbg(plainte)) ...[
+                    if (estVbg) ...[
                       const SizedBox(height: 4),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -948,6 +1217,7 @@ class _FilterDropdown extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.allLabel = "Tous",
+    this.compact = false,
   });
 
   final String label;
@@ -955,6 +1225,7 @@ class _FilterDropdown extends StatelessWidget {
   final List<_FilterOption> options;
   final ValueChanged<String> onChanged;
   final String allLabel;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -971,15 +1242,26 @@ class _FilterDropdown extends StatelessWidget {
       isExpanded: true,
       decoration: InputDecoration(
         labelText: label,
+        labelStyle: compact ? const TextStyle(fontSize: 11.5) : null,
         isDense: true,
+        contentPadding: compact
+            ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8)
+            : null,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
       ),
       items: items.map((item) {
+        final estVbg =
+            item.value.isNotEmpty && mgpEstThematiqueVbg(item.label);
         return DropdownMenuItem<String>(
           value: item.value,
           child: Text(
             item.label,
             overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: compact ? 12 : null,
+              color: estVbg ? Colors.red.shade800 : null,
+              fontWeight: estVbg ? FontWeight.w700 : null,
+            ),
           ),
         );
       }).toList(),
